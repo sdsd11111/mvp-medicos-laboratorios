@@ -5,7 +5,6 @@ const { readdir } = require('node:fs/promises');
 const path = require('node:path');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
-const { openDatabase } = require('./database');
 const { createMysqlStore } = require('./database-mysql');
 const { uploadToBunny } = require('./bunny');
 const { kioskRoutes } = require('./public/kiosco-rutas.mjs');
@@ -24,7 +23,7 @@ function createApp({
   store: customStore = null,
 } = {}) {
   if (!customStore && filename !== ':memory:') mkdirSync(path.dirname(filename), { recursive: true });
-  const store = customStore || openDatabase(filename);
+  const store = customStore || require('./database').openDatabase(filename);
   const app = express();
   const server = createServer(app);
   const io = new Server(server);
