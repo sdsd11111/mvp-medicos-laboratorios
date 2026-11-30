@@ -266,7 +266,7 @@ function createApp({
     if (!error.status || error.status >= 500) console.error(error);
     res.status(error.status || 500).json({ error: 'No se pudo procesar la solicitud.' });
   });
-  return { server, io, store };
+  return { app, server, io, store };
 }
 
 if (require.main === module) {
