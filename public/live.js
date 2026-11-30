@@ -261,6 +261,7 @@ function desk() {
       loadPatients();
     } catch { }
   }
+  refreshDesk();
   connectPush({ turnos_actualizados: () => refreshDesk() });
   setInterval(() => { if (!pushConnected && !document.hidden) refreshDesk(); }, 3000);
   if (finishBtn) {
