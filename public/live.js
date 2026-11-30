@@ -110,7 +110,7 @@ function tv() {
     offset = 0;
     list.scrollTo({ left: 0, behavior: 'instant' });
   }
-  socket.on('turnos_activos_tv', renderTv);
+  socket?.on('turnos_activos_tv', renderTv);
   connectPush({
     turnos_actualizados: () => fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => d && renderTv(d)).catch(() => {}),
     tv_media_actualizado: () => syncTvMedia(),
@@ -133,7 +133,7 @@ function tv() {
       }
     } catch { }
   }
-  socket.on('tv_media_actualizado', syncTvMedia);
+  socket?.on('tv_media_actualizado', syncTvMedia);
   syncTvMedia();
   setInterval(async () => {
     if (pushConnected || document.hidden) return;
@@ -142,8 +142,8 @@ function tv() {
       if (res.ok) renderTv(await res.json());
     } catch { }
   }, 3000);
-  socket.on('connect', () => { status.hidden = true; });
-  socket.on('disconnect', () => { status.hidden = false; });
+  socket?.on('connect', () => { status.hidden = true; });
+  socket?.on('disconnect', () => { status.hidden = false; });
   setInterval(() => {
     if (list.children.length <= 5 || !socket.connected) return;
     offset = offset + 5 < list.children.length ? offset + 5 : 0;
@@ -412,7 +412,7 @@ function desk() {
       return row;
     }));
   }
-  socket.on('turnos_activos_completos', (tickets) => {
+  socket?.on('turnos_activos_completos', (tickets) => {
     active = Array.isArray(tickets) ? tickets : [];
     loaded = true;
     draw();
@@ -423,7 +423,7 @@ function desk() {
     drawQueue();
     loadPatients();
   });
-  socket.on('disconnect', () => { loaded = false; draw(); });
+  socket?.on('disconnect', () => { loaded = false; draw(); });
   next.addEventListener('click', async () => {
     if (busy) return;
     const releaseAt = Date.now() + 2000;
