@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { createMysqlStore } = require('./database-mysql');
 const { uploadToBunny } = require('./bunny');
+const realtime = require('./realtime');
 const kioskRoutes = {
   home: '/',
   document: '/kiosco/cedula',
@@ -57,7 +58,9 @@ function createApp({
   function broadcast(...tokens) {
     io.emit('turnos_activos_tv', store.active());
     desk.emit('turnos_activos_completos', store.deskActive());
-    for (const token of tokens.filter(Boolean)) io.to(token).emit('turno_actualizado', store.track(token));
+    const cleanTokens = tokens.filter(Boolean);
+    for (const token of cleanTokens) io.to(token).emit('turno_actualizado', store.track(token));
+    realtime.publish('turnos_actualizados', { tokens: cleanTokens });
   }
 
   function publicUrl(req, pathname) {
@@ -147,14 +150,18 @@ function createApp({
     const tipo = contentType.startsWith('video/') ? 'video' : 'imagen';
     const url = await uploadToBunny(req.body, `tv/${Date.now()}-${rawName}`, contentType);
     const item = await store.addTvMedia(url, tipo, rawName);
-    io.emit('tv_media_actualizado', await store.listTvMedia());
+    const media = await store.listTvMedia();
+    io.emit('tv_media_actualizado', media);
+    realtime.publish('tv_media_actualizado', {});
     return res.status(201).json({ item });
   });
   app.delete('/api/tv/media/:id', async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: 'ID inválido.' });
     await store.deleteTvMedia(id);
-    io.emit('tv_media_actualizado', await store.listTvMedia());
+    const media = await store.listTvMedia();
+    io.emit('tv_media_actualizado', media);
+    realtime.publish('tv_media_actualizado', {});
     return res.json({ ok: true });
   });
   app.post('/api/turno/cancelar', async (req, res) => {
@@ -164,6 +171,7 @@ function createApp({
     await broadcast();
     return res.json({ ok: true });
   });
+  app.get('/api/realtime-config', (_req, res) => res.json(realtime.getPublicConfig()));
   app.get('/api/examenes', async (_req, res) => res.json(await store.exams()));
   async function results(req, res) {
     const cedula = req.params.cedula ?? req.body?.cedula;

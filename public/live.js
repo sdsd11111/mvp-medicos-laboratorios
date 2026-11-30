@@ -5,6 +5,30 @@ const current = document.getElementById('current');
 const view = document.body.dataset.view;
 const socket = window.io?.(view === 'window' ? '/ventanilla' : '/');
 const types = { hacerse: 'Toma de exámenes', retirar: 'Retiro de resultados' };
+let pushConnected = false;
+
+async function connectPush(handlers) {
+  try {
+    const cfg = await api('/api/realtime-config');
+    if (cfg.provider !== 'pusher' || !cfg.key) return false;
+    if (!window.Pusher) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://js.pusher.com/8.2.0/pusher.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+    const pusher = new window.Pusher(cfg.key, { cluster: cfg.cluster });
+    const channel = pusher.subscribe('medicos');
+    for (const [ev, fn] of Object.entries(handlers)) channel.bind(ev, fn);
+    pushConnected = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function connectionError() {
   status.textContent = 'Conexión interrumpida. Reconectando…';
@@ -87,6 +111,10 @@ function tv() {
     list.scrollTo({ left: 0, behavior: 'instant' });
   }
   socket.on('turnos_activos_tv', renderTv);
+  connectPush({
+    turnos_actualizados: () => fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => d && renderTv(d)).catch(() => {}),
+    tv_media_actualizado: () => syncTvMedia(),
+  });
   async function syncTvMedia() {
     try {
       const res = await fetch('/api/tv/media');
@@ -108,6 +136,7 @@ function tv() {
   socket.on('tv_media_actualizado', syncTvMedia);
   syncTvMedia();
   setInterval(async () => {
+    if (pushConnected || document.hidden) return;
     try {
       const res = await fetch('/api/turnos/activos-tv');
       if (res.ok) renderTv(await res.json());
@@ -232,7 +261,8 @@ function desk() {
       loadPatients();
     } catch { }
   }
-  setInterval(refreshDesk, 3000);
+  connectPush({ turnos_actualizados: () => refreshDesk() });
+  setInterval(() => { if (!pushConnected && !document.hidden) refreshDesk(); }, 3000);
   if (finishBtn) {
     finishBtn.addEventListener('click', async () => {
       const desk = selected();
@@ -459,7 +489,8 @@ function mobile() {
       polling = false;
     }
   }
-  setInterval(refresh, 2500);
+  connectPush({ turnos_actualizados: () => refresh() });
+  setInterval(() => { if (!pushConnected && !document.hidden) refresh(); }, 2500);
   refresh();
 }
 
