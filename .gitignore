@@ -1,0 +1,6 @@
+node_modules/
+.npm-cache/
+data/
+.env
+.env.*
+public/video/*.[mM][pP]4

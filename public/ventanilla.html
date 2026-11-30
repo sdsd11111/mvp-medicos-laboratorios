@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MÉDICOS · Ventanilla</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="/live.js"></script>
+</head>
+<body class="utility-layout" data-view="window">
+  <header class="utility-head"><div class="wordmark"><img class="brand-logo" src="/medicos-logo.svg" alt="MÉDICOS"><small>Medicina de Laboratorio</small></div><span>Atención interna</span></header>
+  <main class="desk-main">
+    <h1>Atención en Ventanilla</h1>
+    <p class="intro" style="margin-top:.4rem">Elige tu ventanilla y pulsa <strong>Llamar siguiente</strong> para anunciar al próximo paciente en la TV de la sala.</p>
+    <div class="desk-tabs" role="tablist">
+      <button class="desk-tab" type="button" role="tab" data-tab="atencion" aria-selected="true">Atención y cola</button>
+      <button class="desk-tab" type="button" role="tab" data-tab="clientes" aria-selected="false">Clientes y expediente</button>
+      <button class="desk-tab" type="button" role="tab" data-tab="tv" aria-selected="false">TV y videos</button>
+    </div>
+    <div id="tab-atencion" class="desk-grid">
+      <section class="desk-panel">
+        <fieldset class="window-picker">
+          <legend>1. Selecciona tu ventanilla</legend>
+          <label><input type="radio" name="window" value="1" checked> Ventanilla 1</label>
+          <label><input type="radio" name="window" value="2"> Ventanilla 2</label>
+        </fieldset>
+        <div id="current" class="live-ticket" aria-live="polite"></div>
+        <button class="button primary" id="next" type="button" disabled>Llamar siguiente <span aria-hidden="true">→</span></button>
+        <button class="button secondary" id="finish" type="button" hidden>Finalizar atención ✓</button>
+        <p id="status" class="desk-status" role="status">Conectando…</p>
+      </section>
+      <div class="form-stack">
+        <section class="desk-panel">
+          <h2>Turnos en cola</h2>
+          <div id="desk-queue" class="form-stack"></div>
+        </section>
+      </div>
+    </div>
+    <section id="tab-clientes" class="desk-panel" style="margin-top:1.5rem" hidden>
+      <h2>Clientes registrados y expediente</h2>
+      <div id="desk-patients" class="form-stack"></div>
+    </section>
+    <section id="tab-tv" class="desk-panel" style="margin-top:1.5rem" hidden>
+      <h2>Video e imágenes en TV (Bunny.net)</h2>
+      <div class="form-stack">
+        <input id="tv-upload" type="file" accept="video/mp4,image/*">
+        <button id="tv-upload-btn" class="button primary" type="button">Subir a TV</button>
+      </div>
+      <p class="state" id="tv-video-status"></p>
+      <div id="tv-media-list" class="form-stack"></div>
+    </section>
+  </main>
+</body>
+</html>

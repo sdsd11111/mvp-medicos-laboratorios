@@ -1,0 +1,293 @@
+Loop 1: Planificación Inicial
+Voy a estructurar el PDR basado en tus nuevas funcionalidades. Pero primero, deja que el árbitro adversarial haga su trabajo.
+
+Árbitro Adversarial (Primera Ronda)
+Crítica 1: Has mencionado "pantallas" pero no has definido cuántas ni su comportamiento en todos los estados (activo, suspenso, error, sin pacientes). Sin eso, el desarrollo tendrá huecos.
+
+Crítica 2: El flujo de "Ingresar o hacerse exámenes" vs "Retirar exámenes" es complejo. Necesitas definir:
+
+¿Cómo sabe el sistema qué exámenes tiene el paciente?
+¿Cómo se genera el link de pago? ¿Integración con APIs de Ahorrita, Duna, Megonline?
+¿Qué pasa si el paciente no sabe qué exámenes hacerse?
+Crítica 3: La pantalla de TV con "franja de turnos abajo y portada arriba" es buena, pero olvidas:
+
+¿Qué pasa si hay muchos turnos? ¿Scroll? ¿Se oculta la portada?
+¿La portada es fija o puede cambiar?
+¿Qué información de turnos se muestra? Solo número, o también nombre, ventanilla, tiempo estimado?
+Crítica 4: El sistema de ventanillas con botón "Siguiente" en una tablet interna es una buena alternativa, pero:
+
+¿Qué pasa si ambas ventanillas presionan "Siguiente" al mismo tiempo?
+¿Cómo se asigna el turno a la ventanilla correcta? ¿El primero que presiona se lleva el siguiente turno?
+Crítica 5: El envío de la data del turno debe incluir la información del examen. Esto implica que el kiosko debe conocer los exámenes del paciente (desde la orden médica). ¿Cómo obtienes esa información? ¿El paciente la ingresa manualmente? ¿Escanea un código de barras? ¿Se integra con el sistema del laboratorio?
+
+Loop 2: Respuesta a las Críticas y Ajuste del PDR
+Voy a responder a cada crítica y ajustar el plan.
+
+Respuesta a Crítica 1: Pantallas y Estados
+Decisión: Definimos 3 pantallas físicas:
+
+Kiosko Tablet: Pantalla táctil para el paciente.
+TV Sala de Espera: Pantalla grande para mostrar turnos y contenido.
+Tablet de Ventanilla (Interna): Para que la secretaria reclame turnos.
+Estados de cada pantalla:
+
+Pantalla	Estado	Comportamiento
+Kiosko Tablet	Activo (paciente usándolo)	Muestra campo de cédula.
+Kiosko Tablet	Inactivo (esperando)	Pantalla en negro o con logo del laboratorio (para ahorrar batería). Al tocar, se activa.
+Kiosko Tablet	Error (sin internet)	Muestra mensaje: "Sistema en mantenimiento. Por favor, acérquese a recepción."
+Kiosko Tablet	Suspenso (paciente dejó la pantalla a medias)	Después de 30 segundos sin interacción, vuelve a pantalla de inicio.
+TV Sala de Espera	Con pacientes esperando	Franja inferior con turnos, resto con portada.
+TV Sala de Espera	Sin pacientes	Portada a pantalla completa.
+TV Sala de Espera	Error (sin conexión)	Muestra mensaje: "Sistema en mantenimiento."
+Tablet Ventanilla	Activo	Botón grande "Siguiente" para reclamar turno.
+Tablet Ventanilla	Sin turnos disponibles	Botón deshabilitado y mensaje: "No hay pacientes en espera."
+¿Aprobado? ✅ / ❌ (Si no, modifica)
+
+Respuesta a Crítica 2: Flujo de Exámenes y Pago
+Decisión: Simplificamos el flujo para el MVP. No integramos APIs de pago reales. En su lugar:
+
+Flujo "Ingresar o hacerse exámenes":
+
+Paciente ingresa su cédula.
+Sistema muestra: "¿Qué desea hacer?"
+Botón 1: "Hacerme exámenes"
+Botón 2: "Retirar exámenes"
+Si elige "Hacerme exámenes":
+Se muestra una lista de exámenes comunes (TSH, Glucosa, Perfil Lipídico, etc.) con checkboxes.
+El paciente selecciona los que necesita.
+Sistema calcula el total.
+Genera un link de pago simulado (una página que dice "Pago exitoso" pero no cobra realmente).
+Si elige "Retirar exámenes":
+Sistema muestra los exámenes anteriores del paciente (de la base de datos local).
+Botones: "Imprimir" (abre PDF) o "Enviar por WhatsApp" (abre un enlace wa.me con el PDF).
+Nota: Para el MVP, la lista de exámenes es fija (precargada en SQLite). La integración real con APIs de pago la dejamos para después del cierre.
+
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 3: Pantalla de TV
+Decisión: Diseño de pantalla dividida:
+
++------------------------------------------+
+|                                          |
+|           PORTADA DEL LABORATORIO        |
+|  (Logo, beneficios, campañas, videos)    |
+|                                          |
++------------------------------------------+
+| Turno 001 | Turno 002 | Turno 003 | ...  |
+| Juan Pérez| María García| ...            |
+| Ventanilla 1 | Ventanilla 2 | Esperando  |
++------------------------------------------+
+Copy
+Comportamiento:
+
+La franja inferior muestra los próximos 5 turnos en cards horizontales.
+Si hay más de 5, aparece un botón "Ver más" o se desplazan automáticamente.
+Cuando un turno es llamado (presionan "Siguiente" en ventanilla), se resalta en verde y se mueve a la izquierda (o desaparece).
+La portada ocupa el 80% de la pantalla. Puede ser un video en bucle o un slideshow de imágenes.
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 4: Sistema de Ventanillas
+Decisión: Implementamos la tablet interna como alternativa al sistema actual de la secretaria.
+
+Lógica de asignación:
+
+Cada ventanilla tiene su propia tablet con un botón "Siguiente".
+Cuando una ventanilla presiona "Siguiente", el sistema asigna el siguiente turno en espera a esa ventanilla.
+Si ambas presionan al mismo tiempo, el sistema asigna el turno a la que primero llegue la solicitud (milisegundos de diferencia). La otra recibe el siguiente turno.
+En la pantalla de TV, el turno aparece con la etiqueta "Ventanilla 1" o "Ventanilla 2".
+¿Qué pasa si quieren seguir usando su sistema actual?
+
+La tablet interna es solo un "reclamo de turno". No reemplaza su sistema de facturación ni registro. Solo le dice al kiosko: "Este turno ya fue atendido".
+Si no les interesa, podemos ocultar esta funcionalidad y que la secretaria siga llamando manualmente. El kiosko solo muestra los turnos, pero no controla quién es atendido.
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 5: Envío de Data del Turno con Información del Examen
+Decisión: Para el MVP, la información del examen se asocia manualmente:
+
+Cuando el paciente elige "Hacerme exámenes", los exámenes seleccionados se guardan en la base de datos junto con el turno.
+Cuando el paciente elige "Retirar exámenes", se muestran los exámenes anteriores.
+El turno en la pantalla de TV muestra: "Turno 005 - Juan Pérez - TSH, Glucosa".
+Si no hay exámenes asociados, solo muestra el nombre.
+Para la integración real (post-MVP):
+
+Se necesitaría una API del sistema de laboratorio para obtener los exámenes pendientes del paciente.
+O el paciente escanea un código de barras de su orden médica.
+¿Aprobado? ✅ / ❌
+
+Loop 3: PDR Version 1 (Ajustado)
+Pantallas Definidas
+Pantalla	Dispositivo	Propósito
+Kiosko Principal	Tablet (10-12 pulgadas)	Registro, selección de exámenes, pago simulado, retiro de exámenes.
+TV Sala de Espera	Monitor/TV (40-50 pulgadas)	Turnos en franja inferior + portada del laboratorio.
+Tablet Ventanilla (Opcional)	Tablet pequeña (7-8 pulgadas) o celular	Botón "Siguiente" para reclamar turno.
+Flujo Completo del Paciente
+1. Paciente llega al kiosko.
+2. Pantalla inactiva (logo) → Toca la pantalla → Se activa.
+3. Ingresa su cédula (10 dígitos).
+4. Sistema busca en SQLite:
+   - Si existe: Muestra "Bienvenido, Juan Pérez".
+   - Si no existe: Pide nombre y teléfono.
+5. Muestra menú:
+   - "Hacerme exámenes"
+   - "Retirar exámenes"
+6. Si elige "Hacerme exámenes":
+   - Muestra lista de exámenes comunes (precargados).
+   - Selecciona, ve el total.
+   - Genera link de pago simulado.
+   - Confirma y se asigna turno.
+7. Si elige "Retirar exámenes":
+   - Muestra lista de exámenes anteriores.
+   - Botón "Imprimir" (abre PDF en el navegador de la tablet).
+   - Botón "Enviar por WhatsApp" (abre wa.me con enlace al PDF).
+   - Confirma y se asigna turno (para control).
+8. Turno asignado → Aparece en TV y en QR.
+9. Secretaria (o tablet interna) presiona "Siguiente" → Turno marcado como atendido.
+10. Paciente es llamado.
+Copy
+Base de Datos (SQLite)
+CREATE TABLE pacientes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cedula TEXT UNIQUE NOT NULL,
+    nombre TEXT NOT NULL,
+    telefono TEXT
+);
+
+CREATE TABLE turnos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL,
+    numero_turno INTEGER NOT NULL,
+    tipo TEXT CHECK(tipo IN ('hacerse', 'retirar')),
+    examenes TEXT, -- JSON: ["TSH", "Glucosa"]
+    estado TEXT DEFAULT 'esperando',
+    ventanilla INTEGER, -- NULL si no asignado, 1 o 2
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (paciente_id) REFERENCES pacientes(id)
+);
+
+CREATE TABLE examenes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    precio REAL NOT NULL,
+    preparacion TEXT
+);
+Copy
+Endpoints de la API (Backend Local)
+Método	Ruta	Descripción
+POST	/paciente/registrar	Registra o busca paciente por cédula.
+POST	/turno/crear	Crea un nuevo turno con tipo y exámenes.
+GET	/turnos/activos	Devuelve los turnos en espera (para la TV).
+POST	/turno/atender	Marca un turno como atendido (desde ventanilla).
+GET	/examenes	Devuelve la lista de exámenes disponibles.
+GET	/examenes/paciente/:cedula	Devuelve exámenes anteriores del paciente.
+Tecnología y Herramientas
+Componente	Tecnología
+Backend	Node.js + Express
+Tiempo real	Socket.IO
+Base de datos	SQLite (mejor-sqlite3)
+Frontend Kiosko	HTML + CSS + JS (Vanilla)
+Frontend TV	HTML + CSS + JS (Vanilla)
+Frontend Ventanilla	HTML + CSS + JS (Vanilla)
+QR	qrcode.js (librería JS)
+ngrok	Para exponer el servidor local a la tablet
+Plan de Ejecución (2 Días)
+Día	Mañana	Tarde
+Día 1	Configurar proyecto Node.js, SQLite, rutas básicas.	Desarrollar frontend del kiosko (registro, selección de exámenes).
+Día 2	Conectar kiosko con Socket.IO (turnos en TV).	Desarrollar frontend de TV (franja de turnos + portada).
+Extra	Probar flujo completo con ngrok.	Preparar presentación.
+Loop 4: Revisión del Árbitro Adversarial (Segunda Ronda)
+Crítica 6: No has definido el comportamiento del sonido. Mencionaste que el kiosko podría tener sonidos. ¿Qué sonidos? ¿Cuándo suenan?
+
+Crítica 7: El link de pago es "simulado". ¿Qué pasa si el Dr. pregunta "¿y cómo se integra con Ahorrita?" durante la demo? Necesitas una respuesta creíble.
+
+Crítica 8: La pantalla de TV con franja de turnos está bien, pero ¿qué pasa si hay más de 5 turnos? ¿Se oculta la portada? ¿Se hace scroll? Necesitas especificarlo.
+
+Crítica 9: No has considerado el caso de error en la impresión. Si el paciente elige "Imprimir" y la impresora no está conectada, ¿qué pasa?
+
+Crítica 10: ¿Cómo manejas la seguridad? Cualquier persona puede poner una cédula y ver los exámenes de otro. ¿Hay protección?
+
+Loop 5: Respuesta a Segunda Ronda de Críticas
+Respuesta a Crítica 6: Sonidos
+Decisión: El kiosko no tendrá sonidos en el MVP. Es una pantalla táctil silenciosa. La TV puede tener el volumen bajo para los videos, pero los turnos no generan sonido.
+
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 7: Link de Pago Simulado
+Decisión: Durante la demo, cuando el paciente selecciona exámenes y se genera el link de pago, el botón dirá "Pagar ahora". Al hacer clic, se abre una página web local que muestra:
+
+Nombre del paciente.
+Lista de exámenes y precios.
+Total.
+Botón "Confirmar pago" (que solo marca como pagado en la base de datos, sin cobrar realmente).
+Respuesta preparada para el Dr.: "La integración con Ahorrita, Duna y Megonline la hacemos en la Fase 2. Cada API tiene su propia documentación y cuesta aproximadamente $200 por integración. Lo podemos hacer una vez que firmemos el contrato."
+
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 8: Más de 5 Turnos en TV
+Decisión: La franja inferior de la TV tiene un contenedor horizontal con scroll automático. Si hay más de 5 turnos, se activa un carrusel que desplaza los turnos de izquierda a derecha cada 5 segundos. La portada nunca se oculta, solo se reduce un poco el alto de la franja si es necesario.
+
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 9: Error de Impresión
+Decisión: Si el paciente elige "Imprimir" y no hay impresora conectada, el sistema muestra un mensaje: "No se pudo imprimir. ¿Desea enviarlo por WhatsApp en su lugar?".
+
+Si el paciente acepta, se abre el enlace wa.me.
+Si no acepta, se genera un código QR que el paciente puede escanear para descargar el PDF en su celular.
+¿Aprobado? ✅ / ❌
+
+Respuesta a Crítica 10: Seguridad
+Decisión: Para el MVP, la seguridad es básica:
+
+El kiosko solo muestra información del paciente si la cédula ingresada coincide con un registro existente.
+Para "Retirar exámenes", se muestra un aviso: "Al hacer clic en 'Retirar', usted confirma que es el titular de esta cédula."
+No hay autenticación adicional (sin contraseña, sin biometría). Es un riesgo aceptado para la demo.
+Respuesta preparada para el Dr.: "En producción, podemos agregar un PIN de 4 dígitos que el paciente define en su primer registro. Eso lo hacemos en la Fase 2."
+
+¿Aprobado? ✅ / ❌
+
+Loop 6: PDR Version Final (Listo para Ejecutar)
+Resumen de Funcionalidades Aprobadas
+Funcionalidad	Estado
+1. Registro por cédula	✅ Aprobado
+2. Asignación de turno + QR	✅ Aprobado
+3. Pantalla de TV (franja + portada + scroll)	✅ Aprobado
+4. Llamado desde ventanilla (tablet interna)	✅ Aprobado (opcional para ellos)
+5. Video educativo (portada, no incluido en desarrollo)	✅ Aprobado (solo reproducir)
+6. Panel de control (métricas básicas)	❌ Eliminado (se hará en Fase 2)
+7. Flujo "Hacerme exámenes" (selección + pago simulado)	✅ Aprobado
+8. Flujo "Retirar exámenes" (imprimir + WhatsApp)	✅ Aprobado
+Plan de Ejecución Detallado (2 Días)
+Día 1 (Mañana): Configuración y Backend
+
+ Crear proyecto Node.js con Express.
+ Configurar SQLite con las tablas pacientes, turnos, examenes.
+ Poblar tabla examenes con datos de ejemplo (TSH, Glucosa, Perfil Lipídico, etc.).
+ Crear endpoints: POST /paciente/registrar, POST /turno/crear, GET /turnos/activos.
+ Configurar Socket.IO para comunicación en tiempo real.
+ Probar endpoints con Postman o curl.
+Día 1 (Tarde): Frontend del Kiosko
+
+ Crear página HTML principal con campo de cédula.
+ Agregar lógica de registro (búsqueda en SQLite vía API).
+ Crear menú de opciones ("Hacerme exámenes" / "Retirar exámenes").
+ Implementar selección de exámenes con checkboxes y cálculo de total.
+ Implementar botón de pago simulado (abre página de confirmación).
+ Implementar botón de retiro de exámenes (muestra lista + botones imprimir/WhatsApp).
+ Probar flujo completo desde el navegador.
+Día 2 (Mañana): Frontend de TV y Ventanilla
+
+ Crear página HTML para la TV con diseño de pantalla dividida.
+ Implementar Socket.IO para recibir turnos en tiempo real.
+ Agregar carrusel automático para más de 5 turnos.
+ Crear página HTML para la tablet de ventanilla (botón "Siguiente").
+ Implementar lógica de asignación de turno a ventanilla.
+ Conectar ventanilla con Socket.IO.
+Día 2 (Tarde): Integración y Pruebas
+
+ Configurar ngrok para exponer el servidor local.
+ Probar la tablet conectada al servidor vía ngrok.
+ Probar flujo completo: kiosko → TV → ventanilla.
+ Probar casos borde: pantalla inactiva, error, múltiples turnos, sin turnos.
+ Preparar script de la demo (pasos a seguir durante la presentación).
+ Hacer una prueba general con 2 celulares (simulando pacientes) y la tablet.
+Pregunta Final
+¿Este PDR está listo para empezar a codificar? Si hay algo que modificar, dime y hacemos otro loop. Si está aprobado, arrancamos.

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MÉDICOS · Mi turno</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="/live.js"></script>
+</head>
+<body class="utility-layout" data-view="mobile">
+  <header class="utility-head"><div class="wordmark"><img class="brand-logo" src="/medicos-logo.svg" alt="MÉDICOS"><small>Medicina de Laboratorio</small></div></header>
+  <main class="utility-main">
+    <h1>Mi turno</h1>
+    <div id="current" class="live-ticket" aria-live="polite"></div>
+    <p id="instruction" class="intro"></p>
+    <p id="status" class="desk-status" role="status">Conectando…</p>
+  </main>
+</body>
+</html>

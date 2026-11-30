@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MÉDICOS · Sala de espera</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="/live.js"></script>
+</head>
+<body class="tv-layout" data-view="tv">
+  <main class="tv-grid">
+    <div class="tv-program">
+      <header class="tv-brand">
+        <div class="wordmark"><img class="brand-logo" src="/medicos-logo.svg" alt="MÉDICOS"><small>Medicina de Laboratorio</small></div>
+        <span>Sala de espera</span>
+      </header>
+      <div class="tv-media">
+        <video id="tv-video" aria-label="Video del laboratorio" autoplay muted loop playsinline hidden></video>
+        <div id="tv-cover" class="tv-hero">
+          <h1>Bienvenido<br>a MÉDICOS.</h1>
+          <div class="tv-art side-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <section class="tv-queue" aria-labelledby="queue-title">
+        <h2 id="queue-title">En espera</h2>
+        <ul id="turns" class="turn-strip"></ul>
+        <p id="tv-no-queue">No hay turnos en espera</p>
+      </section>
+    </div>
+    <aside class="tv-calls" aria-labelledby="calls-title">
+      <h2 id="calls-title">Turno llamado</h2>
+      <div id="tv-call" class="tv-call" aria-live="polite">
+        <p id="tv-call-empty">Aquí aparecerá el próximo llamado.</p>
+        <div id="tv-call-detail" hidden>
+          <strong id="tv-call-number"></strong>
+          <p>Ventanilla</p>
+          <strong id="tv-call-window"></strong>
+        </div>
+      </div>
+      <div id="tv-other" class="tv-other" hidden>
+        <p>También en atención</p>
+        <span id="tv-other-ticket"></span>
+      </div>
+    </aside>
+  </main>
+  <p id="status" class="connection" role="status">Conectando…</p>
+</body>
+</html>
