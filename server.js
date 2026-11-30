@@ -7,7 +7,16 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { createMysqlStore } = require('./database-mysql');
 const { uploadToBunny } = require('./bunny');
-const { kioskRoutes } = require('./public/kiosco-rutas.mjs');
+const kioskRoutes = {
+  home: '/',
+  document: '/kiosco/cedula',
+  register: '/kiosco/registro',
+  menu: '/kiosco/servicios',
+  exams: '/kiosco/examenes',
+  pay: '/kiosco/pago',
+  results: '/kiosco/retiro',
+  ticket: '/kiosco/turno',
+};
 const { evolutionSettings, sendEvolutionMessage } = require('./evolution');
 
 const documentPattern = /^[0-9]{10}$/;
