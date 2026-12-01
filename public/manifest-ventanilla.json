@@ -1,0 +1,17 @@
+{
+  "name": "MÉDICOS · Ventanilla",
+  "short_name": "Ventanilla",
+  "start_url": "/ventanilla.html?v=1",
+  "scope": "/ventanilla.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#163a2e",
+  "icons": [
+    {
+      "src": "/medicos-icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

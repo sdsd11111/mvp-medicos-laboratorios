@@ -72,6 +72,7 @@ h1:focus { outline: none; }
 .desk-tab { padding: .55rem 1.1rem; border-radius: 2rem; border: 1px solid var(--line); background: var(--white); color: var(--muted); font-weight: 620; }
 .desk-tab[aria-selected="true"] { background: var(--dark); color: var(--white); border-color: var(--dark); }
 @media (max-width: 820px) { .desk-grid { grid-template-columns: 1fr; } }
+@media (display-mode: standalone) { .desk-main { max-width: 480px; margin: 0 auto; } .desk-grid { grid-template-columns: 1fr; } }
 
 .button { min-height: 3.55rem; display: inline-flex; justify-content: space-between; align-items: center; gap: 1rem; max-width: 100%; padding: .8rem 1.2rem; border: 1px solid transparent; border-radius: .68rem; font-weight: 680; text-align: left; }
 .button span { font-size: 1.35rem; line-height: 1; }
