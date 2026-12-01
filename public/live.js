@@ -166,9 +166,9 @@ function desk() {
     const waiting = active.filter((ticket) => ticket.estado === 'esperando').length;
     const ticket = active.find((item) => item.ventanilla === selected() && item.estado === 'atendiendo');
     showTicket(ticket, 'Turno actual', 'Sin paciente');
-    next.disabled = busy || !socket.connected || !loaded || !waiting;
+    next.disabled = busy || !loaded || !waiting;
     selectors.forEach((input) => { input.disabled = busy; });
-    if (!socket.connected) return connectionError();
+    if (!socket?.connected && !loaded) return connectionError();
     status.textContent = waiting ? `${waiting} ${waiting === 1 ? 'turno en espera' : 'turnos en espera'}` : 'No hay pacientes en espera.';
     if (finishBtn) finishBtn.hidden = !active.some((t) => t.estado === 'atendiendo' && t.ventanilla === selected());
   }
