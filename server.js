@@ -143,6 +143,33 @@ function createApp({
     return res.json({ ok: true });
   });
   app.get('/api/tv/media', async (_req, res) => res.json(await store.listTvMedia()));
+  app.post('/api/tv/media/upload-url', (req, res) => {
+    const rawName = String(req.body?.filename || 'media').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const contentType = String(req.body?.contentType || 'application/octet-stream');
+    const tipo = contentType.startsWith('video/') ? 'video' : 'imagen';
+    const host = (process.env.BUNNY_STORAGE_HOST || 'storage.bunnycdn.com').trim();
+    const zone = (process.env.BUNNY_STORAGE_ZONE || '').trim();
+    const key = (process.env.BUNNY_STORAGE_API_KEY || '').trim();
+    const pull = (process.env.BUNNY_PULL_ZONE_URL || '').replace(/\/$/, '');
+    if (!zone || !key || !pull) return res.status(500).json({ error: 'Bunny.net no configurado.' });
+    const fullPath = `mvps/medicos/tv/${Date.now()}-${rawName}`;
+    return res.json({
+      uploadUrl: `https://${host}/${zone}/${fullPath}`,
+      accessKey: key,
+      publicUrl: `${pull}/${fullPath}`,
+      nombre: rawName,
+      tipo,
+    });
+  });
+  app.post('/api/tv/media/register', async (req, res) => {
+    const { url, tipo, nombre } = req.body || {};
+    if (!url || !nombre) return res.status(400).json({ error: 'Datos incompletos.' });
+    const item = await store.addTvMedia(url, tipo === 'video' ? 'video' : 'imagen', nombre);
+    const media = await store.listTvMedia();
+    io.emit('tv_media_actualizado', media);
+    realtime.publish('tv_media_actualizado', {});
+    return res.status(201).json({ item });
+  });
   app.post('/api/tv/media', express.raw({ type: ['video/mp4', 'image/*'], limit: '80mb' }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Archivo vacío.' });
     const contentType = req.headers['content-type'] || 'application/octet-stream';

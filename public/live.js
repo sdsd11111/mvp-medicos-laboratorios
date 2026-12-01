@@ -112,7 +112,7 @@ function tv() {
   }
   socket?.on('turnos_activos_tv', renderTv);
   connectPush({
-    turnos_actualizados: () => fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => d && renderTv(d)).catch(() => {}),
+    turnos_actualizados: () => fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => d && renderTv(d)).catch(() => { }),
     tv_media_actualizado: () => syncTvMedia(),
   });
   async function syncTvMedia() {
@@ -226,15 +226,34 @@ function desk() {
       if (!file) return alert('Selecciona un video MP4 o una imagen.');
       tvUploadBtn.disabled = true;
       tvUploadBtn.textContent = 'Subiendo…';
-      const r = await fetch('/api/tv/media', {
-        method: 'POST',
-        headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': file.name },
-        body: file,
-      });
-      tvUploadBtn.disabled = false;
-      tvUploadBtn.textContent = 'Subir a TV';
-      if (r.ok) { tvUploadInput.value = ''; loadTvMedia(); }
-      else if (tvVideoStatus) tvVideoStatus.textContent = 'Error al subir el archivo.';
+      try {
+        const cfgRes = await fetch('/api/tv/media/upload-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, contentType: file.type || 'application/octet-stream' }),
+        });
+        if (!cfgRes.ok) throw new Error('No se pudo preparar la subida.');
+        const { uploadUrl, accessKey, publicUrl, nombre, tipo } = await cfgRes.json();
+        const putRes = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: { AccessKey: accessKey, 'Content-Type': file.type || 'application/octet-stream' },
+          body: file,
+        });
+        if (!putRes.ok) throw new Error('Error subiendo a Bunny.net.');
+        const regRes = await fetch('/api/tv/media/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: publicUrl, tipo, nombre }),
+        });
+        if (!regRes.ok) throw new Error('Error registrando en base de datos.');
+        tvUploadInput.value = '';
+        loadTvMedia();
+      } catch (err) {
+        if (tvVideoStatus) tvVideoStatus.textContent = err.message || 'Error al subir el archivo.';
+      } finally {
+        tvUploadBtn.disabled = false;
+        tvUploadBtn.textContent = 'Subir a TV';
+      }
     });
   }
   document.querySelectorAll('.desk-tab').forEach((tab) => {
