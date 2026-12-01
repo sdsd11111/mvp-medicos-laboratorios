@@ -497,5 +497,6 @@ function mobile() {
 
 socket?.on('disconnect', connectionError);
 socket?.on('connect_error', connectionError);
+({ tv, window: desk, mobile })[view]?.();
 if (socket || view !== 'window') ({ tv, window: desk, mobile })[view]();
 else connectionError();
