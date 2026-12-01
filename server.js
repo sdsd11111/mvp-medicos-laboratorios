@@ -286,7 +286,7 @@ function createApp({
   }
 
   app.post('/api/turno/crear-con-pago', (req, res) => issueTicket('hacerse', req, res));
-  app.post('/api/turno/retiro', (req, res) => issueTicket('retirar', req, res));
+  app.post('/api/turno/retiro', (req, res) => issueTicket(req.body?.tipo === 'asesoria' ? 'asesoria' : 'retirar', req, res));
   app.post('/api/turno/atender', async (req, res) => {
     const { ventanilla } = req.body || {};
     if (![1, 2].includes(ventanilla)) return res.status(400).json({ error: 'Selecciona una ventanilla válida.' });

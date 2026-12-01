@@ -4,7 +4,7 @@ const status = document.getElementById('status');
 const current = document.getElementById('current');
 const view = document.body.dataset.view;
 const socket = window.io?.(view === 'window' ? '/ventanilla' : '/');
-const types = { hacerse: 'Toma de exámenes', retirar: 'Retiro de resultados' };
+const types = { hacerse: 'Toma de exámenes', retirar: 'Retiro de resultados', asesoria: 'Asesoría en caja' };
 let pushConnected = false;
 
 async function connectPush(handlers) {
@@ -577,8 +577,19 @@ function mobile() {
       atendiendo: `Acércate a la ventanilla ${ticket.ventanilla}.`,
       completado: 'Ya fue atendido.',
     };
-    instruction.textContent = instructions[ticket.estado];
-    status.textContent = socket?.connected ? 'Seguimiento en tiempo real' : 'Actualización cada 5 segundos';
+    instruction.textContent = instructions[ticket.estado] || '';
+    if (ticket.estado === 'atendiendo') {
+      instruction.style.fontSize = '1.65rem';
+      instruction.style.fontWeight = '750';
+      instruction.style.color = '#163a2e';
+      instruction.style.background = '#e6f4ef';
+      instruction.style.padding = '1rem 1.25rem';
+      instruction.style.borderRadius = '14px';
+      instruction.style.border = '2px solid #298264';
+    } else {
+      instruction.style.cssText = '';
+    }
+    status.textContent = 'Seguimiento en vivo';
   }
   showTicket(null, 'Tu número');
   if (!valid) {

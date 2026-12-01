@@ -174,9 +174,11 @@ const views = {
       <div class="service-grid">
         <button id="choose-exams" class="service" type="button"><span aria-hidden="true">＋</span><strong>Hacerme exámenes</strong><small>Selecciona exámenes y solicita un turno.</small></button>
         <button id="choose-results" class="service" type="button"><span aria-hidden="true">▤</span><strong>Retirar resultados</strong><small>Consulta resultados anteriores o pide un turno de retiro.</small></button>
+        <button id="choose-caja" class="service" type="button"><span aria-hidden="true">💬</span><strong>Atención y asesoría en caja</strong><small>Si no sabes qué examen hacerte o necesitas orientación.</small></button>
       </div>`);
     on('choose-exams', () => navigate('exams'));
     on('choose-results', () => navigate('results'));
+    on('choose-caja', () => run((signal) => api('/api/turno/retiro', { cedula: session.cedula, clave: session.withdrawal, tipo: 'asesoria' }, signal), openTicket));
   },
   exams() {
     render('Selecciona tus exámenes', 'Elige los exámenes indicados en tu orden.', `
