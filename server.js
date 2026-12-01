@@ -217,6 +217,10 @@ function createApp({
     return res.json({ ok: true });
   });
   app.get('/api/realtime-config', (_req, res) => res.json(realtime.getPublicConfig()));
+  app.get('/api/qr-kiosco', async (req, res) => {
+    const png = await QRCode.toBuffer(publicUrl(req, '/'), { width: 512, margin: 2 });
+    res.type('image/png').send(png);
+  });
   app.get('/api/examenes', async (_req, res) => res.json(await store.exams()));
   async function results(req, res) {
     const cedula = req.params.cedula ?? req.body?.cedula;

@@ -358,7 +358,7 @@ function desk() {
     tab.addEventListener('click', () => {
       const target = tab.dataset.tab;
       document.querySelectorAll('.desk-tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-      ['atencion', 'clientes', 'tv'].forEach((id) => {
+      ['atencion', 'clientes', 'tv', 'qr'].forEach((id) => {
         const panel = document.getElementById(`tab-${id}`);
         if (panel) panel.hidden = id !== target;
       });

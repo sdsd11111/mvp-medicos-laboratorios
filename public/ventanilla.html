@@ -21,7 +21,7 @@
       <button class="desk-tab" type="button" role="tab" data-tab="atencion" aria-selected="true">Atención y cola</button>
       <button class="desk-tab" type="button" role="tab" data-tab="clientes" aria-selected="false">Clientes y expediente</button>
       <button class="desk-tab" type="button" role="tab" data-tab="tv" aria-selected="false">TV y videos</button>
-      <a class="desk-tab" href="/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Código QR</a>
+      <button class="desk-tab" type="button" role="tab" data-tab="qr" aria-selected="false">Código QR</button>
     </div>
     <div id="tab-atencion" class="desk-grid">
       <section class="desk-panel">
@@ -54,6 +54,14 @@
       </div>
       <p class="state" id="tv-video-status"></p>
       <div id="tv-media-list" class="form-stack"></div>
+    </section>
+    <section id="tab-qr" class="desk-panel" style="margin-top:1.5rem" hidden>
+      <h2>Código QR del Kiosco</h2>
+      <p class="intro">Escanea o descarga este código QR para abrir el registro de turnos directamente.</p>
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:1rem;margin-top:1rem">
+        <img id="kiosco-qr-img" src="/api/qr-kiosco" width="260" height="260" alt="Código QR del Kiosco" style="border:1px solid var(--line);border-radius:16px;padding:.5rem;background:#fff">
+        <a class="button primary" href="/api/qr-kiosco" download="qr-kiosco-medicos.png" style="text-decoration:none">Descargar Código QR</a>
+      </div>
     </section>
   </main>
 </body>
