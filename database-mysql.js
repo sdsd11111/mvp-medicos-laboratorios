@@ -89,10 +89,12 @@ async function createMysqlStore(config) {
       tipo VARCHAR(20) NOT NULL,
       nombre VARCHAR(200) NOT NULL,
       orden INT NOT NULL DEFAULT 0,
+      activa TINYINT(1) NOT NULL DEFAULT 1,
       creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
   try { await pool.query('ALTER TABLE tv_media ADD COLUMN orden INT NOT NULL DEFAULT 0'); } catch {}
+  try { await pool.query('ALTER TABLE tv_media ADD COLUMN activa TINYINT(1) NOT NULL DEFAULT 1'); } catch {}
   const [[{ count }]] = await pool.query('SELECT COUNT(*) AS count FROM examenes');
   if (count === 0) {
     for (const [nombre, precio] of [
@@ -280,8 +282,11 @@ async function createMysqlStore(config) {
       return { id: res.insertId, url, tipo, nombre, orden: nextOrd };
     },
     async listTvMedia() {
-      const [rows] = await pool.query('SELECT id, url, tipo, nombre, orden, creado_en FROM tv_media ORDER BY orden ASC, id ASC');
+      const [rows] = await pool.query('SELECT id, url, tipo, nombre, orden, activa, creado_en FROM tv_media ORDER BY orden ASC, id ASC');
       return rows;
+    },
+    async setTvMediaActive(id, activa) {
+      await pool.query('UPDATE tv_media SET activa = ? WHERE id = ?', [activa ? 1 : 0, Number(id)]);
     },
     async reorderTvMedia(ids) {
       if (!Array.isArray(ids)) return;

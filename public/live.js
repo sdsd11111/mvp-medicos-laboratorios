@@ -122,10 +122,18 @@ function tv() {
       const res = await fetch('/api/tv/media');
       if (!res.ok) return;
       const items = await res.json();
-      const videos = items.filter((i) => i.tipo === 'video');
+      const videos = items.filter((i) => i.tipo === 'video' && Number(i.activa) !== 0);
       const videoEl = document.getElementById('tv-video');
       const coverEl = document.getElementById('tv-cover');
-      if (!videos.length || !videoEl) return;
+      if (!videoEl) return;
+      if (!videos.length) {
+        tvPlaylist = [];
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.hidden = true;
+        if (coverEl) coverEl.hidden = false;
+        return;
+      }
       tvPlaylist = videos;
       if (tvIndex >= tvPlaylist.length) tvIndex = 0;
       const playAt = (idx) => {
@@ -147,11 +155,17 @@ function tv() {
   }
   socket?.on('tv_media_actualizado', syncTvMedia);
   syncTvMedia();
+  fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d) { status.hidden = true; renderTv(d); }
+  }).catch(() => { });
   setInterval(async () => {
     if (pushConnected || document.hidden) return;
     try {
       const res = await fetch('/api/turnos/activos-tv');
-      if (res.ok) renderTv(await res.json());
+      if (res.ok) {
+        status.hidden = true;
+        renderTv(await res.json());
+      }
     } catch { }
   }, 3000);
   socket?.on('connect', () => { status.hidden = true; });
@@ -203,14 +217,15 @@ function desk() {
     try {
       const mediaRes = await fetch('/api/tv/media');
       const items = await mediaRes.json();
-      const activeItem = items.find((i) => i.tipo === 'video') || items[0];
+      const activeList = items.filter((i) => Number(i.activa) !== 0);
+      const activeItem = activeList.find((i) => i.tipo === 'video') || activeList[0];
       if (tvVideoStatus) {
         tvVideoStatus.textContent = activeItem
           ? `Reproduciendo ahora: ${activeItem.nombre}`
-          : 'No hay videos cargados en la lista.';
+          : 'TV en portada de bienvenida (sin videos en reproducción).';
       }
       if (!items.length) {
-        tvMediaList.replaceChildren(element('p', 'state', 'No hay videos ni imágenes en la lista de reproducción.'));
+        tvMediaList.replaceChildren(element('p', 'state', 'No hay videos ni imágenes en la biblioteca.'));
         return;
       }
       let dragIndex = -1;
@@ -222,53 +237,101 @@ function desk() {
         });
         loadTvMedia();
       }
-      tvMediaList.replaceChildren(...items.map((item, index) => {
-        const row = element('div', 'queue-row');
-        row.draggable = true;
-        row.style.cursor = 'grab';
-        row.addEventListener('dragstart', () => { dragIndex = index; row.style.opacity = '0.5'; });
-        row.addEventListener('dragend', () => { row.style.opacity = ''; });
-        row.addEventListener('dragover', (e) => e.preventDefault());
-        row.addEventListener('drop', (e) => {
-          e.preventDefault();
-          if (dragIndex < 0 || dragIndex === index) return;
-          const next = [...items];
-          const [moved] = next.splice(dragIndex, 1);
-          next.splice(index, 0, moved);
-          saveOrder(next);
+      async function toggleActive(id, activa) {
+        await fetch(`/api/tv/media/${id}/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ activa }),
         });
+        loadTvMedia();
+      }
 
+      const nodes = [];
+      const hActive = element('h3', '', 'En reproducción en TV');
+      hActive.style.marginTop = '1rem';
+      nodes.push(hActive);
+
+      if (!activeList.length) {
+        nodes.push(element('p', 'state', 'Ningún archivo en reproducción. Elige uno de la biblioteca abajo.'));
+      } else {
+        activeList.forEach((item, index) => {
+          const row = element('div', 'queue-row');
+          row.draggable = true;
+          row.style.cursor = 'grab';
+          row.addEventListener('dragstart', () => { dragIndex = index; row.style.opacity = '0.5'; });
+          row.addEventListener('dragend', () => { row.style.opacity = ''; });
+          row.addEventListener('dragover', (e) => e.preventDefault());
+          row.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (dragIndex < 0 || dragIndex === index) return;
+            const next = [...activeList];
+            const [moved] = next.splice(dragIndex, 1);
+            next.splice(index, 0, moved);
+            saveOrder(next);
+          });
+
+          const info = element('div', '');
+          info.append(
+            element('strong', '', `${index + 1}. ${item.nombre}`),
+            element('div', 'state', `${item.tipo === 'video' ? 'Video' : 'Imagen'}${activeItem?.id === item.id ? ' · En reproducción' : ''}`),
+          );
+
+          const actions = element('div', '');
+          actions.style.display = 'flex';
+          actions.style.gap = '.4rem';
+          actions.style.alignItems = 'center';
+
+          const upBtn = element('button', 'button secondary', '↑');
+          upBtn.type = 'button';
+          upBtn.disabled = index === 0;
+          upBtn.addEventListener('click', () => {
+            const next = [...activeList];
+            [next[index - 1], next[index]] = [next[index], next[index - 1]];
+            saveOrder(next);
+          });
+
+          const downBtn = element('button', 'button secondary', '↓');
+          downBtn.type = 'button';
+          downBtn.disabled = index === activeList.length - 1;
+          downBtn.addEventListener('click', () => {
+            const next = [...activeList];
+            [next[index], next[index + 1]] = [next[index + 1], next[index]];
+            saveOrder(next);
+          });
+
+          const stopBtn = element('button', 'button secondary', 'Quitar');
+          stopBtn.type = 'button';
+          stopBtn.addEventListener('click', () => toggleActive(item.id, false));
+
+          actions.append(upBtn, downBtn, stopBtn);
+          row.append(info, actions);
+          nodes.push(row);
+        });
+      }
+
+      const hLib = element('h3', '', 'Biblioteca de archivos');
+      hLib.style.marginTop = '1.25rem';
+      nodes.push(hLib);
+
+      items.forEach((item) => {
+        const isActive = Number(item.activa) !== 0;
+        const row = element('div', 'queue-row');
         const info = element('div', '');
-        const label = `${index + 1}. ${item.nombre}`;
         info.append(
-          element('strong', '', label),
-          element('div', 'state', `${item.tipo === 'video' ? 'Video' : 'Imagen'}${activeItem?.id === item.id ? ' · En reproducción' : ''}`),
+          element('strong', '', item.nombre),
+          element('div', 'state', `${item.tipo === 'video' ? 'Video' : 'Imagen'}${isActive ? ' · Activo en TV' : ''}`),
         );
-
         const actions = element('div', '');
         actions.style.display = 'flex';
         actions.style.gap = '.4rem';
         actions.style.alignItems = 'center';
 
-        const upBtn = element('button', 'button secondary', '↑');
-        upBtn.type = 'button';
-        upBtn.title = 'Subir';
-        upBtn.disabled = index === 0;
-        upBtn.addEventListener('click', () => {
-          const next = [...items];
-          [next[index - 1], next[index]] = [next[index], next[index - 1]];
-          saveOrder(next);
-        });
-
-        const downBtn = element('button', 'button secondary', '↓');
-        downBtn.type = 'button';
-        downBtn.title = 'Bajar';
-        downBtn.disabled = index === items.length - 1;
-        downBtn.addEventListener('click', () => {
-          const next = [...items];
-          [next[index], next[index + 1]] = [next[index + 1], next[index]];
-          saveOrder(next);
-        });
+        if (!isActive) {
+          const playBtn = element('button', 'button primary', 'Reproducir en TV');
+          playBtn.type = 'button';
+          playBtn.addEventListener('click', () => toggleActive(item.id, true));
+          actions.append(playBtn);
+        }
 
         const delBtn = element('button', 'button secondary', 'Eliminar');
         delBtn.type = 'button';
@@ -277,10 +340,12 @@ function desk() {
           await fetch(`/api/tv/media/${item.id}`, { method: 'DELETE' });
           loadTvMedia();
         });
-        actions.append(upBtn, downBtn, delBtn);
+        actions.append(delBtn);
         row.append(info, actions);
-        return row;
-      }));
+        nodes.push(row);
+      });
+
+      tvMediaList.replaceChildren(...nodes);
     } catch { }
   }
   if (tvUploadBtn && tvUploadInput) {

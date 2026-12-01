@@ -179,6 +179,15 @@ function createApp({
     realtime.publish('tv_media_actualizado', {});
     return res.json({ ok: true, media });
   });
+  app.post('/api/tv/media/:id/toggle', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: 'ID inválido.' });
+    await store.setTvMediaActive(id, Boolean(req.body?.activa));
+    const media = await store.listTvMedia();
+    io.emit('tv_media_actualizado', media);
+    realtime.publish('tv_media_actualizado', {});
+    return res.json({ ok: true, media });
+  });
   app.post('/api/tv/media', express.raw({ type: ['video/mp4', 'image/*'], limit: '80mb' }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Archivo vacío.' });
     const contentType = req.headers['content-type'] || 'application/octet-stream';
