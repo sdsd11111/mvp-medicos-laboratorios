@@ -145,7 +145,7 @@ function tv() {
   socket?.on('connect', () => { status.hidden = true; });
   socket?.on('disconnect', () => { status.hidden = false; });
   setInterval(() => {
-    if (list.children.length <= 5 || !socket.connected) return;
+    if (list.children.length <= 5) return;
     offset = offset + 5 < list.children.length ? offset + 5 : 0;
     const card = list.children[offset];
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
