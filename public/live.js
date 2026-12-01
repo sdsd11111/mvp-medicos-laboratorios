@@ -140,10 +140,10 @@ function tv() {
         tvIndex = idx % tvPlaylist.length;
         const item = tvPlaylist[tvIndex];
         videoEl.loop = tvPlaylist.length === 1;
+        videoEl.hidden = false;
+        if (coverEl) coverEl.hidden = true;
         if (videoEl.getAttribute('src') !== item.url) {
           videoEl.src = item.url;
-          videoEl.hidden = false;
-          if (coverEl) coverEl.hidden = true;
           videoEl.play().catch(() => { });
         }
       };
@@ -154,6 +154,7 @@ function tv() {
     } catch { }
   }
   socket?.on('tv_media_actualizado', syncTvMedia);
+  if (status) status.hidden = true;
   syncTvMedia();
   fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d) { status.hidden = true; renderTv(d); }
