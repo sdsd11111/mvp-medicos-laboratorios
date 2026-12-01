@@ -88,9 +88,11 @@ async function createMysqlStore(config) {
       url VARCHAR(500) NOT NULL,
       tipo VARCHAR(20) NOT NULL,
       nombre VARCHAR(200) NOT NULL,
+      orden INT NOT NULL DEFAULT 0,
       creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  try { await pool.query('ALTER TABLE tv_media ADD COLUMN orden INT NOT NULL DEFAULT 0'); } catch {}
   const [[{ count }]] = await pool.query('SELECT COUNT(*) AS count FROM examenes');
   if (count === 0) {
     for (const [nombre, precio] of [
@@ -273,12 +275,19 @@ async function createMysqlStore(config) {
       await pool.query('UPDATE turnos SET pdf_url = ? WHERE id = ?', [url, id]);
     },
     async addTvMedia(url, tipo, nombre) {
-      const [res] = await pool.query('INSERT INTO tv_media (url, tipo, nombre) VALUES (?, ?, ?)', [url, tipo, nombre]);
-      return { id: res.insertId, url, tipo, nombre };
+      const [[{ nextOrd }]] = await pool.query('SELECT COALESCE(MAX(orden), 0) + 1 AS nextOrd FROM tv_media');
+      const [res] = await pool.query('INSERT INTO tv_media (url, tipo, nombre, orden) VALUES (?, ?, ?, ?)', [url, tipo, nombre, nextOrd]);
+      return { id: res.insertId, url, tipo, nombre, orden: nextOrd };
     },
     async listTvMedia() {
-      const [rows] = await pool.query('SELECT id, url, tipo, nombre, creado_en FROM tv_media ORDER BY id DESC');
+      const [rows] = await pool.query('SELECT id, url, tipo, nombre, orden, creado_en FROM tv_media ORDER BY orden ASC, id ASC');
       return rows;
+    },
+    async reorderTvMedia(ids) {
+      if (!Array.isArray(ids)) return;
+      for (let i = 0; i < ids.length; i += 1) {
+        await pool.query('UPDATE tv_media SET orden = ? WHERE id = ?', [i + 1, Number(ids[i])]);
+      }
     },
     async deleteTvMedia(id) {
       await pool.query('DELETE FROM tv_media WHERE id = ?', [id]);

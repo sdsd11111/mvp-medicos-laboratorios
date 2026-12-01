@@ -115,22 +115,34 @@ function tv() {
     turnos_actualizados: () => fetch('/api/turnos/activos-tv').then((r) => (r.ok ? r.json() : null)).then((d) => d && renderTv(d)).catch(() => { }),
     tv_media_actualizado: () => syncTvMedia(),
   });
+  let tvPlaylist = [];
+  let tvIndex = 0;
   async function syncTvMedia() {
     try {
       const res = await fetch('/api/tv/media');
       if (!res.ok) return;
       const items = await res.json();
-      const firstVideo = items.find((i) => i.tipo === 'video') || items[0];
+      const videos = items.filter((i) => i.tipo === 'video');
       const videoEl = document.getElementById('tv-video');
       const coverEl = document.getElementById('tv-cover');
-      if (firstVideo && firstVideo.tipo === 'video' && videoEl) {
-        if (videoEl.getAttribute('src') !== firstVideo.url) {
-          videoEl.src = firstVideo.url;
+      if (!videos.length || !videoEl) return;
+      tvPlaylist = videos;
+      if (tvIndex >= tvPlaylist.length) tvIndex = 0;
+      const playAt = (idx) => {
+        tvIndex = idx % tvPlaylist.length;
+        const item = tvPlaylist[tvIndex];
+        videoEl.loop = tvPlaylist.length === 1;
+        if (videoEl.getAttribute('src') !== item.url) {
+          videoEl.src = item.url;
           videoEl.hidden = false;
           if (coverEl) coverEl.hidden = true;
           videoEl.play().catch(() => { });
         }
-      }
+      };
+      videoEl.onended = () => {
+        if (tvPlaylist.length > 1) playAt(tvIndex + 1);
+      };
+      playAt(0);
     } catch { }
   }
   socket?.on('tv_media_actualizado', syncTvMedia);
@@ -191,23 +203,73 @@ function desk() {
     try {
       const mediaRes = await fetch('/api/tv/media');
       const items = await mediaRes.json();
-      const activeBunny = items.find((i) => i.tipo === 'video') || items[0];
+      const activeItem = items.find((i) => i.tipo === 'video') || items[0];
       if (tvVideoStatus) {
-        tvVideoStatus.textContent = activeBunny
-          ? `Reproduciendo desde Bunny.net: ${activeBunny.nombre}`
-          : 'No hay video en Bunny.net (sube uno arriba para reemplazar el video local).';
+        tvVideoStatus.textContent = activeItem
+          ? `Reproduciendo ahora: ${activeItem.nombre}`
+          : 'No hay videos cargados en la lista.';
       }
       if (!items.length) {
-        tvMediaList.replaceChildren(element('p', 'state', 'No hay videos ni imágenes subidos en Bunny.net aún.'));
+        tvMediaList.replaceChildren(element('p', 'state', 'No hay videos ni imágenes en la lista de reproducción.'));
         return;
       }
-      tvMediaList.replaceChildren(...items.map((item) => {
+      let dragIndex = -1;
+      async function saveOrder(newItems) {
+        await fetch('/api/tv/media/reorder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: newItems.map((x) => x.id) }),
+        });
+        loadTvMedia();
+      }
+      tvMediaList.replaceChildren(...items.map((item, index) => {
         const row = element('div', 'queue-row');
+        row.draggable = true;
+        row.style.cursor = 'grab';
+        row.addEventListener('dragstart', () => { dragIndex = index; row.style.opacity = '0.5'; });
+        row.addEventListener('dragend', () => { row.style.opacity = ''; });
+        row.addEventListener('dragover', (e) => e.preventDefault());
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (dragIndex < 0 || dragIndex === index) return;
+          const next = [...items];
+          const [moved] = next.splice(dragIndex, 1);
+          next.splice(index, 0, moved);
+          saveOrder(next);
+        });
+
         const info = element('div', '');
+        const label = `${index + 1}. ${item.nombre}`;
         info.append(
-          element('strong', '', item.nombre),
-          element('div', 'state', `${item.tipo.toUpperCase()} · ${item.url}`),
+          element('strong', '', label),
+          element('div', 'state', `${item.tipo === 'video' ? 'Video' : 'Imagen'}${activeItem?.id === item.id ? ' · En reproducción' : ''}`),
         );
+
+        const actions = element('div', '');
+        actions.style.display = 'flex';
+        actions.style.gap = '.4rem';
+        actions.style.alignItems = 'center';
+
+        const upBtn = element('button', 'button secondary', '↑');
+        upBtn.type = 'button';
+        upBtn.title = 'Subir';
+        upBtn.disabled = index === 0;
+        upBtn.addEventListener('click', () => {
+          const next = [...items];
+          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+          saveOrder(next);
+        });
+
+        const downBtn = element('button', 'button secondary', '↓');
+        downBtn.type = 'button';
+        downBtn.title = 'Bajar';
+        downBtn.disabled = index === items.length - 1;
+        downBtn.addEventListener('click', () => {
+          const next = [...items];
+          [next[index], next[index + 1]] = [next[index + 1], next[index]];
+          saveOrder(next);
+        });
+
         const delBtn = element('button', 'button secondary', 'Eliminar');
         delBtn.type = 'button';
         delBtn.addEventListener('click', async () => {
@@ -215,7 +277,8 @@ function desk() {
           await fetch(`/api/tv/media/${item.id}`, { method: 'DELETE' });
           loadTvMedia();
         });
-        row.append(info, delBtn);
+        actions.append(upBtn, downBtn, delBtn);
+        row.append(info, actions);
         return row;
       }));
     } catch { }

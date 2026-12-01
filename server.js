@@ -170,6 +170,15 @@ function createApp({
     realtime.publish('tv_media_actualizado', {});
     return res.status(201).json({ item });
   });
+  app.post('/api/tv/media/reorder', async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Lista inválida.' });
+    await store.reorderTvMedia(ids);
+    const media = await store.listTvMedia();
+    io.emit('tv_media_actualizado', media);
+    realtime.publish('tv_media_actualizado', {});
+    return res.json({ ok: true, media });
+  });
   app.post('/api/tv/media', express.raw({ type: ['video/mp4', 'image/*'], limit: '80mb' }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Archivo vacío.' });
     const contentType = req.headers['content-type'] || 'application/octet-stream';
