@@ -498,6 +498,24 @@ function desk() {
         element('strong', '', `${formatTicket(t.numero_turno)} · ${t.paciente || 'Paciente'}`),
         element('div', 'state', `${types[t.tipo] || t.tipo}${t.ventanilla ? ` · Ventanilla ${t.ventanilla}` : ''}${t.acepto_datos ? ' · ✓ Datos aceptados' : ''}`),
       );
+      const copyBar = element('div', '');
+      copyBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem';
+      const addCopy = (label, val) => {
+        if (!val) return;
+        const b = element('button', 'chip', `Copiar ${label}`);
+        b.type = 'button';
+        b.style.cssText = 'font-size:.75rem;padding:.2rem .55rem;cursor:pointer';
+        b.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(String(val)); } catch {}
+          b.textContent = `✓ ${label}`;
+          setTimeout(() => { b.textContent = `Copiar ${label}`; }, 1400);
+        });
+        copyBar.append(b);
+      };
+      addCopy('Nombre', t.paciente);
+      addCopy('Cédula', t.cedula);
+      addCopy('Teléfono', t.telefono);
+      if (copyBar.children.length) info.append(copyBar);
       const actions = element('div', '');
       actions.style.cssText = 'display:flex;gap:.5rem;flex-shrink:0';
       if (t.estado === 'esperando') {
