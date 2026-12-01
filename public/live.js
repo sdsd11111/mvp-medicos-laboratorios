@@ -60,38 +60,7 @@ function tv() {
   const otherTicket = document.getElementById('tv-other-ticket');
   const video = document.getElementById('tv-video');
   const cover = document.getElementById('tv-cover');
-  let source;
   let offset = 0;
-  function mediaVisible(playing) {
-    video.hidden = !playing;
-    cover.hidden = playing;
-  }
-  async function refreshVideo() {
-    let data;
-    try {
-      data = await api('/api/tv/video');
-    } catch {
-      return;
-    }
-    if (data.video === source) return;
-    source = data.video;
-    mediaVisible(false);
-    if (!source) {
-      video.removeAttribute('src');
-      video.load();
-      return;
-    }
-    video.src = source;
-    video.play().catch(() => { source = undefined; });
-  }
-  video.addEventListener('playing', () => mediaVisible(true));
-  video.addEventListener('error', () => {
-    mediaVisible(false);
-    source = undefined;
-  });
-  refreshVideo();
-  setInterval(refreshVideo, 10000);
-  if (!socket) return connectionError();
   function renderTv(tickets) {
     if (!Array.isArray(tickets)) return;
     const waiting = tickets.filter((ticket) => ticket.estado === 'esperando');
