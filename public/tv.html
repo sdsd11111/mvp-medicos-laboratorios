@@ -13,7 +13,10 @@
     <div class="tv-program">
       <header class="tv-brand">
         <div class="wordmark"><img class="brand-logo" src="/medicos-logo.svg" alt="MÉDICOS"><small>Medicina de Laboratorio</small></div>
-        <span>Sala de espera</span>
+        <div style="display:flex;align-items:center;gap:.75rem">
+          <button id="tv-audio-btn" class="chip" type="button" style="cursor:pointer">Activar audio</button>
+          <span>Sala de espera</span>
+        </div>
       </header>
       <div class="tv-media">
         <video id="tv-video" aria-label="Video del laboratorio" autoplay muted loop playsinline hidden></video>

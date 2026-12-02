@@ -60,12 +60,104 @@ function tv() {
   const otherTicket = document.getElementById('tv-other-ticket');
   const video = document.getElementById('tv-video');
   const cover = document.getElementById('tv-cover');
+  const audioBtn = document.getElementById('tv-audio-btn');
   let offset = 0;
+  let audioEnabled = false;
+  let audioCtx = null;
+  let tvInitialized = false;
+  const knownCalling = new Set();
+  const speakQueue = [];
+  let speaking = false;
+
+  if (audioBtn) {
+    audioBtn.addEventListener('click', async () => {
+      audioEnabled = true;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+      } catch {}
+      audioBtn.textContent = 'Audio activo';
+      audioBtn.disabled = true;
+    });
+  }
+
+  function chime() {
+    if (!audioCtx) return Promise.resolve();
+    return new Promise((resolve) => {
+      try {
+        const now = audioCtx.currentTime;
+        const playTone = (freq, start, dur) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.18, start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(start);
+          osc.stop(start + dur);
+        };
+        playTone(880, now, 0.22);
+        playTone(660, now + 0.2, 0.35);
+        setTimeout(resolve, 550);
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async function processSpeakQueue() {
+    if (speaking || !speakQueue.length) return;
+    speaking = true;
+    while (speakQueue.length) {
+      const text = speakQueue.shift();
+      await chime();
+      if ('speechSynthesis' in window) {
+        await new Promise((resolve) => {
+          const u = new SpeechSynthesisUtterance(text);
+          const voices = window.speechSynthesis.getVoices();
+          const esVoice = voices.find((v) => v.lang.startsWith('es'));
+          if (esVoice) u.voice = esVoice;
+          u.lang = esVoice?.lang || 'es-ES';
+          u.rate = 0.95;
+          u.onend = resolve;
+          u.onerror = resolve;
+          window.speechSynthesis.speak(u);
+          setTimeout(resolve, 6000);
+        });
+      }
+    }
+    speaking = false;
+  }
+
+  function announceTicket(ticket) {
+    if (!audioEnabled || !ticket) return;
+    const num = formatTicket(ticket.numero_turno);
+    speakQueue.push(`Turno ${num}, por favor acercarse a la ventanilla ${ticket.ventanilla}.`);
+    processSpeakQueue();
+  }
+
   function renderTv(tickets) {
     if (!Array.isArray(tickets)) return;
     const waiting = tickets.filter((ticket) => ticket.estado === 'esperando');
-    const [latest, second] = tickets.filter((ticket) => ticket.estado === 'atendiendo')
+    const calling = tickets.filter((ticket) => ticket.estado === 'atendiendo')
       .sort((a, b) => b.numero_turno - a.numero_turno);
+    const [latest, second] = calling;
+
+    if (!tvInitialized) {
+      calling.forEach((t) => knownCalling.add(`${t.id}-${t.ventanilla}`));
+      tvInitialized = true;
+    } else {
+      calling.forEach((t) => {
+        const key = `${t.id}-${t.ventanilla}`;
+        if (!knownCalling.has(key)) {
+          knownCalling.add(key);
+          announceTicket(t);
+        }
+      });
+    }
     list.replaceChildren(...waiting.map((ticket) => element('li', 'turn-card', formatTicket(ticket.numero_turno))));
     emptyQueue.hidden = waiting.length > 0;
     callDetail.hidden = !latest;
@@ -364,6 +456,7 @@ function desk() {
     tab.addEventListener('click', () => {
       const target = tab.dataset.tab;
       document.querySelectorAll('.desk-tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+      ['atencion', 'clientes', 'tv'].forEach((id) => {
       ['atencion', 'clientes', 'tv', 'qr'].forEach((id) => {
         const panel = document.getElementById(`tab-${id}`);
         if (panel) panel.hidden = id !== target;
