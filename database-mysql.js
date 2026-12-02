@@ -231,7 +231,10 @@ async function createMysqlStore(config) {
       );
       return rows.map((row) => ({ ...row, examenes: JSON.parse(row.examenes) }));
     },
-    active() { return this.board(); },
+    async active() {
+      const rows = await this.board();
+      return rows.map(({ id, numero_turno, estado, ventanilla, paciente }) => ({ id, numero_turno, estado, ventanilla, paciente }));
+    },
     deskActive() { return this.board(); },
     create(opts) { return this.createTicket(opts); },
     next(desk) { return this.claimNext(desk); },

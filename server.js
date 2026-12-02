@@ -55,11 +55,12 @@ function createApp({
     next();
   });
 
-  function broadcast(...tokens) {
-    io.emit('turnos_activos_tv', store.active());
-    desk.emit('turnos_activos_completos', store.deskActive());
+  async function broadcast(...tokens) {
+    const [active, deskActive] = await Promise.all([store.active(), store.deskActive()]);
+    io.emit('turnos_activos_tv', active);
+    desk.emit('turnos_activos_completos', deskActive);
     const cleanTokens = tokens.filter(Boolean);
-    for (const token of cleanTokens) io.to(token).emit('turno_actualizado', store.track(token));
+    for (const token of cleanTokens) io.to(token).emit('turno_actualizado', await store.track(token));
     realtime.publish('turnos_actualizados', { tokens: cleanTokens });
   }
 
@@ -285,7 +286,7 @@ function createApp({
     const result = await store.create({ patientId: patient.id, type, key: clave, examIds: ids, method: paid ? method : null });
     if (result.conflict) return res.status(409).json({ error: 'La clave corresponde a una solicitud anterior.' });
     if (result.invalidExams) return res.status(400).json({ error: 'Hay un examen fuera del catálogo.' });
-    if (!result.reused) broadcast();
+    if (!result.reused) await broadcast();
     return res.status(result.reused ? 200 : 201).json(result);
   }
 

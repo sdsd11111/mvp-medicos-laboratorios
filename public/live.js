@@ -1,9 +1,15 @@
 import { api, element, formatTicket, stateLabel } from './common.js';
+import { createAnnouncer, pickSpanishVoice } from './tv-announcer.mjs';
 
 const status = document.getElementById('status');
 const current = document.getElementById('current');
 const view = document.body.dataset.view;
-const socket = window.io?.(view === 'window' ? '/ventanilla' : '/');
+const socket = window.io?.(view === 'window' ? '/ventanilla' : '/', {
+  // Si el hosting no soporta WebSocket (p. ej. serverless), no reintentar sin fin:
+  // la interfaz sigue actualizándose por sondeo cada 3 s.
+  reconnectionAttempts: 5,
+  timeout: 5000,
+});
 const types = { hacerse: 'Toma de exámenes', retirar: 'Retiro de resultados', asesoria: 'Asesoría en caja' };
 let pushConnected = false;
 
@@ -58,86 +64,183 @@ function tv() {
   const callWindow = document.getElementById('tv-call-window');
   const other = document.getElementById('tv-other');
   const otherTicket = document.getElementById('tv-other-ticket');
-  const video = document.getElementById('tv-video');
-  const cover = document.getElementById('tv-cover');
+  const videoEl = document.getElementById('tv-video');
+  const coverEl = document.getElementById('tv-cover');
   const audioBtn = document.getElementById('tv-audio-btn');
+  const repeatBtn = document.getElementById('tv-repeat');
+  const callBox = document.getElementById('tv-call');
+  const imageEl = document.getElementById('tv-image');
+  const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+  const AUDIO_PREF = 'medicos.tv.audio';
+  // Pon false si alguna vez quieres anunciar solo el turno, sin el nombre.
+  const ANNOUNCE_NAME = true;
+  const callName = document.getElementById('tv-call-name');
   let offset = 0;
   let audioEnabled = false;
   let audioCtx = null;
-  let tvInitialized = false;
-  const knownCalling = new Set();
-  const speakQueue = [];
-  let speaking = false;
+  let preferredVoice = null;
+  let disarm = null;
 
-  if (audioBtn) {
-    audioBtn.addEventListener('click', async () => {
-      audioEnabled = true;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function refreshVoice() {
+    if (!synth) return;
+    try {
+      preferredVoice = pickSpanishVoice(synth.getVoices()) || preferredVoice;
+    } catch { /* el navegador puede no exponer voces todavía */ }
+  }
+  refreshVoice();
+  if (synth) {
+    if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', refreshVoice);
+    else synth.onvoiceschanged = refreshVoice;
+  }
+
+  function speakText(text) {
+    return new Promise((resolve) => {
+      if (!synth) return resolve();
+      let settled = false;
+      let watchdog = 0;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
+        resolve();
+      };
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (preferredVoice) utterance.voice = preferredVoice;
+      utterance.lang = preferredVoice?.lang || 'es-EC';
+      utterance.rate = 0.92;
+      utterance.pitch = 1;
+      utterance.volume = 1;
+      utterance.onend = finish;
+      utterance.onerror = finish;
+      watchdog = setTimeout(finish, Math.max(4500, text.length * 130));
       try {
-        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
-      } catch {}
-      audioBtn.textContent = 'Audio activo';
-      audioBtn.disabled = true;
+        synth.speak(utterance);
+        if (synth.paused) synth.resume();
+      } catch {
+        finish();
+      }
     });
   }
 
   function chime() {
-    if (!audioCtx) return Promise.resolve();
+    if (!audioCtx || audioCtx.state !== 'running') return Promise.resolve();
     return new Promise((resolve) => {
       try {
         const now = audioCtx.currentTime;
-        const playTone = (freq, start, dur) => {
+        const playTone = (freq, start, duration, volume) => {
           const osc = audioCtx.createOscillator();
           const gain = audioCtx.createGain();
-          osc.type = 'sine';
+          osc.type = 'triangle';
           osc.frequency.setValueAtTime(freq, start);
-          gain.gain.setValueAtTime(0.001, start);
-          gain.gain.exponentialRampToValueAtTime(0.18, start + 0.03);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(volume, start + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+          osc.connect(gain).connect(audioCtx.destination);
           osc.start(start);
-          osc.stop(start + dur);
+          osc.stop(start + duration + 0.02);
         };
-        playTone(880, now, 0.22);
-        playTone(660, now + 0.2, 0.35);
-        setTimeout(resolve, 550);
+        playTone(880, now, 0.25, 0.2);
+        playTone(587.33, now + 0.22, 0.45, 0.16);
+        setTimeout(resolve, 700);
       } catch {
         resolve();
       }
     });
   }
 
-  async function processSpeakQueue() {
-    if (speaking || !speakQueue.length) return;
-    speaking = true;
-    while (speakQueue.length) {
-      const text = speakQueue.shift();
-      await chime();
-      if ('speechSynthesis' in window) {
-        await new Promise((resolve) => {
-          const u = new SpeechSynthesisUtterance(text);
-          const voices = window.speechSynthesis.getVoices();
-          const esVoice = voices.find((v) => v.lang.startsWith('es'));
-          if (esVoice) u.voice = esVoice;
-          u.lang = esVoice?.lang || 'es-ES';
-          u.rate = 0.95;
-          u.onend = resolve;
-          u.onerror = resolve;
-          window.speechSynthesis.speak(u);
-          setTimeout(resolve, 6000);
-        });
-      }
-    }
-    speaking = false;
+  function cancelSpeech() {
+    if (!synth) return;
+    try { synth.cancel(); } catch { /* sin voz disponible */ }
   }
 
-  function announceTicket(ticket) {
-    if (!audioEnabled || !ticket) return;
-    const num = formatTicket(ticket.numero_turno);
-    speakQueue.push(`Turno ${num}, por favor acercarse a la ventanilla ${ticket.ventanilla}.`);
-    processSpeakQueue();
+  const announcer = createAnnouncer({
+    speak: speakText,
+    chime,
+    cancel: cancelSpeech,
+    isEnabled: () => audioEnabled,
+    wait,
+    withName: ANNOUNCE_NAME,
+    onState: ({ type }) => {
+      if (callBox) callBox.classList.toggle('is-announcing', type === 'speaking');
+      if (repeatBtn) repeatBtn.disabled = !audioEnabled || !announcer.lastCall;
+    },
+  });
+
+  async function unlockAudio() {
+    try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtor && !audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx?.state === 'suspended') await audioCtx.resume();
+    } catch {
+      audioCtx = null;
+    }
+    if (synth) {
+      try {
+        const warmup = new SpeechSynthesisUtterance(' ');
+        warmup.volume = 0;
+        warmup.lang = 'es-EC';
+        synth.speak(warmup);
+      } catch { /* la voz se probará en el primer turno */ }
+    }
   }
+
+  function updateAudioUi() {
+    if (audioBtn) {
+      audioBtn.setAttribute('aria-pressed', String(audioEnabled));
+      audioBtn.classList.toggle('is-on', audioEnabled);
+      audioBtn.textContent = audioEnabled ? 'Audio activo' : 'Activar audio';
+      audioBtn.title = audioEnabled ? 'Toca para silenciar los anuncios.' : 'Activa la voz que anuncia cada turno.';
+    }
+    if (repeatBtn) {
+      repeatBtn.hidden = !audioEnabled;
+      repeatBtn.disabled = !audioEnabled || !announcer.lastCall;
+    }
+  }
+
+  async function setAudio(enabled) {
+    if (disarm) disarm();
+    audioEnabled = enabled;
+    updateAudioUi();
+    if (enabled) {
+      try { localStorage.setItem(AUDIO_PREF, '1'); } catch { /* modo privado */ }
+      await unlockAudio();
+      if (videoEl) {
+        videoEl.play().then(() => {
+          if (coverEl) coverEl.hidden = true;
+        }).catch(() => {});
+      }
+    } else {
+      announcer.stop();
+      try { localStorage.removeItem(AUDIO_PREF); } catch { /* modo privado */ }
+    }
+    updateAudioUi();
+  }
+
+  audioBtn?.addEventListener('click', () => setAudio(!audioEnabled));
+  repeatBtn?.addEventListener('click', () => { announcer.repeatLast(); });
+
+  // Los navegadores exigen un gesto tras recargar. Si el audio ya estaba activo,
+  // el primer toque en cualquier parte de la TV lo reactiva solo.
+  function armAutoEnable() {
+    const arm = (event) => {
+      if (event.target instanceof Element && event.target.closest('#tv-audio-btn, #tv-repeat')) return;
+      if (disarm) disarm();
+      if (!audioEnabled) setAudio(true);
+    };
+    document.addEventListener('pointerdown', arm, true);
+    document.addEventListener('keydown', arm, true);
+    disarm = () => {
+      document.removeEventListener('pointerdown', arm, true);
+      document.removeEventListener('keydown', arm, true);
+      disarm = null;
+    };
+  }
+  try {
+    if (localStorage.getItem(AUDIO_PREF) === '1') armAutoEnable();
+  } catch { /* almacenamiento no disponible */ }
+  updateAudioUi();
 
   function renderTv(tickets) {
     if (!Array.isArray(tickets)) return;
@@ -146,18 +249,7 @@ function tv() {
       .sort((a, b) => b.numero_turno - a.numero_turno);
     const [latest, second] = calling;
 
-    if (!tvInitialized) {
-      calling.forEach((t) => knownCalling.add(`${t.id}-${t.ventanilla}`));
-      tvInitialized = true;
-    } else {
-      calling.forEach((t) => {
-        const key = `${t.id}-${t.ventanilla}`;
-        if (!knownCalling.has(key)) {
-          knownCalling.add(key);
-          announceTicket(t);
-        }
-      });
-    }
+    announcer.sync(tickets);
     list.replaceChildren(...waiting.map((ticket) => element('li', 'turn-card', formatTicket(ticket.numero_turno))));
     emptyQueue.hidden = waiting.length > 0;
     callDetail.hidden = !latest;
@@ -165,9 +257,19 @@ function tv() {
     if (latest) {
       callNumber.textContent = formatTicket(latest.numero_turno);
       callWindow.textContent = latest.ventanilla;
+      if (callName) {
+        callName.textContent = latest.paciente || '';
+        callName.hidden = !latest.paciente;
+      }
+    } else if (callName) {
+      callName.hidden = true;
     }
     other.hidden = !second;
-    if (second) otherTicket.textContent = `${formatTicket(second.numero_turno)} · Ventanilla ${second.ventanilla}`;
+    if (second) {
+      const name = second.paciente ? ` · ${second.paciente}` : '';
+      otherTicket.textContent = `${formatTicket(second.numero_turno)}${name} · Ventanilla ${second.ventanilla}`;
+    }
+    if (repeatBtn) repeatBtn.disabled = !audioEnabled || !announcer.lastCall;
     offset = 0;
     list.scrollTo({ left: 0, behavior: 'instant' });
   }
@@ -178,48 +280,183 @@ function tv() {
   });
   let tvPlaylist = [];
   let tvIndex = 0;
-  async function syncTvMedia() {
-    try {
-      const res = await fetch('/api/tv/media');
-      if (!res.ok) return;
-      const items = await res.json();
-      const videos = items.filter((i) => i.tipo === 'video' && Number(i.activa) !== 0);
-      const videoEl = document.getElementById('tv-video');
-      const coverEl = document.getElementById('tv-cover');
-      if (!videoEl) return;
-      if (!videos.length) {
-        tvPlaylist = [];
-        videoEl.pause();
-        videoEl.removeAttribute('src');
-        videoEl.hidden = true;
-        if (coverEl) coverEl.hidden = false;
+  let mediaKey = '';
+  let imageTimer = 0;
+  let mediaErrors = 0;
+
+  function clearImageTimer() {
+    if (imageTimer) {
+      clearTimeout(imageTimer);
+      imageTimer = 0;
+    }
+  }
+
+  function stopVideo() {
+    if (!videoEl) return;
+    videoEl.pause();
+    videoEl.removeAttribute('src');
+    try { videoEl.load(); } catch { /* sin fuente */ }
+  }
+
+  function showCover() {
+    clearImageTimer();
+    stopVideo();
+    if (imageEl) {
+      imageEl.hidden = true;
+      imageEl.removeAttribute('src');
+    }
+    if (videoEl) videoEl.hidden = true;
+    if (coverEl) coverEl.hidden = false;
+    mediaKey = '';
+    mediaErrors = 0;
+  }
+
+  function mediaFailed() {
+    mediaErrors += 1;
+    if (mediaErrors >= 2 || tvPlaylist.length <= 1) {
+      showCover();
+      return;
+    }
+    mediaKey = '';
+    playAt(tvIndex + 1);
+  }
+
+  function playAt(index) {
+    if (!tvPlaylist.length) {
+      showCover();
+      return;
+    }
+    clearImageTimer();
+    tvIndex = ((index % tvPlaylist.length) + tvPlaylist.length) % tvPlaylist.length;
+    const item = tvPlaylist[tvIndex];
+    if (!item || item.url === mediaKey) return;
+    mediaKey = item.url;
+    if (coverEl) coverEl.hidden = true;
+
+    if (item.tipo === 'imagen') {
+      stopVideo();
+      if (videoEl) videoEl.hidden = true;
+      if (!imageEl) {
+        mediaKey = '';
+        playAt(tvIndex + 1);
         return;
       }
-      tvPlaylist = videos;
-      if (tvIndex >= tvPlaylist.length) tvIndex = 0;
-      const playAt = (idx) => {
-        tvIndex = idx % tvPlaylist.length;
-        const item = tvPlaylist[tvIndex];
-        videoEl.loop = tvPlaylist.length === 1;
-        videoEl.hidden = false;
-        if (coverEl) coverEl.hidden = true;
-        if (videoEl.getAttribute('src') !== item.url) {
-          videoEl.src = item.url;
-          videoEl.play().catch(() => { });
-        }
-      };
-      videoEl.onended = () => {
-        if (!tvPlaylist.length) return;
-        if (tvPlaylist.length === 1) {
-          videoEl.currentTime = 0;
-          videoEl.play().catch(() => { });
-        } else {
-          playAt(tvIndex + 1);
-        }
-      };
-      playAt(0);
-    } catch { }
+      imageEl.hidden = false;
+      imageEl.src = item.url;
+      imageTimer = setTimeout(() => playAt(tvIndex + 1), 8000);
+      return;
+    }
+
+    if (imageEl) {
+      imageEl.hidden = true;
+      imageEl.removeAttribute('src');
+    }
+    if (!videoEl) return;
+    videoEl.hidden = false;
+    videoEl.loop = tvPlaylist.length === 1;
+    videoEl.src = item.url;
+    const attempt = videoEl.play();
+    if (attempt?.catch) {
+      attempt.catch(() => {
+        // Autoplay bloqueado: se muestra la portada y el primer toque reanuda.
+        clearImageTimer();
+        if (coverEl) coverEl.hidden = false;
+      });
+    }
   }
+
+  function resumePlayback() {
+    if (!tvPlaylist.length) return;
+    const item = tvPlaylist[tvIndex];
+    if (!item) return;
+    if (item.tipo === 'video' && videoEl) {
+      videoEl.hidden = false;
+      videoEl.play().then(() => {
+        if (coverEl) coverEl.hidden = true;
+      }).catch(() => {
+        if (coverEl) coverEl.hidden = false;
+      });
+      return;
+    }
+    if (imageEl?.hidden) playAt(tvIndex);
+  }
+
+  async function loadMediaItems() {
+    try {
+      const res = await fetch('/api/tv/media', { cache: 'no-store' });
+      if (res.ok) {
+        const items = await res.json();
+        const list = Array.isArray(items) ? items : [];
+        if (list.length) {
+          // La biblioteca existe: si todo está desactivado se muestra la portada,
+          // no el video local. "Quitar" en la ventanilla debe tener efecto.
+          return {
+            list: list
+              .filter((item) => item?.url && Number(item.activa) !== 0)
+              .map((item) => ({
+                ...item,
+                tipo: item.tipo === 'video' || /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(item.url) ? 'video' : 'imagen',
+              })),
+            fallback: false,
+          };
+        }
+      }
+    } catch { /* la biblioteca puede no estar disponible */ }
+    return { list: [], fallback: true };
+  }
+
+  async function loadLocalMedia() {
+    try {
+      const res = await fetch('/api/tv/video', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.video) return [{ id: 'local', url: data.video, tipo: 'video', nombre: 'Video local' }];
+      }
+    } catch { /* sin video local */ }
+    return [];
+  }
+
+  async function syncTvMedia() {
+    const library = await loadMediaItems();
+    const items = library.list.length || !library.fallback ? library.list : await loadLocalMedia();
+    tvPlaylist = items;
+    if (!items.length) {
+      showCover();
+      return;
+    }
+    const current = items.findIndex((item) => item.url === mediaKey);
+    if (current >= 0) {
+      tvIndex = current;
+      if (items[current].tipo === 'video' && videoEl?.paused) {
+        videoEl.loop = items.length === 1;
+        videoEl.play().then(() => {
+          if (coverEl) coverEl.hidden = true;
+        }).catch(() => {});
+      }
+      return;
+    }
+    mediaKey = '';
+    playAt(0);
+  }
+
+  if (videoEl) {
+    videoEl.onplaying = () => { mediaErrors = 0; };
+    videoEl.onended = () => {
+      if (tvPlaylist.length > 1) playAt(tvIndex + 1);
+    };
+    videoEl.onerror = () => {
+      if (videoEl.hidden || !videoEl.getAttribute('src')) return;
+      mediaFailed();
+    };
+  }
+  if (imageEl) {
+    imageEl.onload = () => { mediaErrors = 0; };
+    imageEl.onerror = () => {
+      if (imageEl.hidden || !imageEl.getAttribute('src')) return;
+      mediaFailed();
+    };
+  }
+  document.querySelector('.tv-media')?.addEventListener('click', resumePlayback);
   socket?.on('tv_media_actualizado', syncTvMedia);
   if (status) status.hidden = true;
   syncTvMedia();
@@ -455,8 +692,8 @@ function desk() {
   document.querySelectorAll('.desk-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       const target = tab.dataset.tab;
+      if (!target) return;
       document.querySelectorAll('.desk-tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-      ['atencion', 'clientes', 'tv'].forEach((id) => {
       ['atencion', 'clientes', 'tv', 'qr'].forEach((id) => {
         const panel = document.getElementById(`tab-${id}`);
         if (panel) panel.hidden = id !== target;
@@ -742,6 +979,6 @@ function mobile() {
 
 socket?.on('disconnect', connectionError);
 socket?.on('connect_error', connectionError);
-({ tv, window: desk, mobile })[view]?.();
-if (socket || view !== 'window') ({ tv, window: desk, mobile })[view]();
+const views = { tv, window: desk, mobile };
+if (views[view]) views[view]();
 else connectionError();

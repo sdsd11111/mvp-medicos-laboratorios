@@ -74,14 +74,18 @@ test('registro, pago idempotente, retiro, cola, consulta pública y QR', async (
   assert.equal((await request('/api/turno/retiro', withdrawal)).tracking, second.tracking);
   assert.equal(store.db.prepare('SELECT COUNT(*) AS total FROM pagos').get().total, 1);
   const active = await queue();
-  assert.deepEqual(Object.keys(active[0]).sort(), ['estado', 'numero_turno', 'ventanilla']);
+  assert.deepEqual(Object.keys(active[0]).sort(), ['estado', 'id', 'numero_turno', 'paciente', 'ventanilla']);
   assert.deepEqual(active.map((item) => item.numero_turno), [1, 2]);
+  assert.ok(active.every((item) => item.paciente === 'Camila Demo'));
 
   const calls = await Promise.all([1, 2].map((ventanilla) => request('/api/turno/atender', { ventanilla })));
   assert.deepEqual(calls.map((item) => item.numero_turno).sort(), [1, 2]);
   assert.deepEqual(calls.map((item) => item.ventanilla), [1, 2]);
   await request('/api/turno/atender', { ventanilla: 1 }, 404);
-  assert.deepEqual(await queue(), [...calls].sort((a, b) => a.numero_turno - b.numero_turno).map(({ tipo, ...ticket }) => ticket));
+  assert.deepEqual(
+    (await queue()).map(({ paciente, ...ticket }) => ticket),
+    [...calls].sort((a, b) => a.numero_turno - b.numero_turno).map(({ tipo, ...ticket }) => ticket),
+  );
   const tracked = await request(`/api/turno/${first.tracking}`);
   assert.equal(tracked.estado, 'atendiendo');
   assert.equal(tracked.tipo, 'hacerse');

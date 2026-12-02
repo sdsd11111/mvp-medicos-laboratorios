@@ -30,10 +30,11 @@ function openDatabase(filename) {
     CREATE TABLE IF NOT EXISTS turnos (
       id INTEGER PRIMARY KEY, paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
       numero_turno INTEGER NOT NULL, fecha TEXT NOT NULL,
-      tipo TEXT NOT NULL CHECK (tipo IN ('hacerse', 'retirar')),
+      tipo TEXT NOT NULL CHECK (tipo IN ('hacerse', 'retirar', 'asesoria')),
       estado TEXT NOT NULL DEFAULT 'esperando' CHECK (estado IN ('esperando', 'atendiendo', 'completado')),
       ventanilla INTEGER CHECK (ventanilla IN (1, 2)), clave TEXT NOT NULL UNIQUE,
       seguimiento TEXT NOT NULL UNIQUE, solicitud TEXT NOT NULL, examenes TEXT,
+      pdf_url TEXT,
       UNIQUE (fecha, numero_turno)
     );
     CREATE UNIQUE INDEX IF NOT EXISTS turno_actual ON turnos(fecha, ventanilla) WHERE estado = 'atendiendo';
@@ -41,8 +42,14 @@ function openDatabase(filename) {
       turno_id INTEGER PRIMARY KEY REFERENCES turnos(id), monto INTEGER NOT NULL CHECK (monto > 0),
       metodo TEXT NOT NULL, creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS tv_media (
+      id INTEGER PRIMARY KEY, url TEXT NOT NULL, tipo TEXT NOT NULL,
+      nombre TEXT NOT NULL, orden INTEGER NOT NULL DEFAULT 0,
+      activa INTEGER NOT NULL DEFAULT 1, creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
   try { db.exec('ALTER TABLE pacientes ADD COLUMN acepto_datos INTEGER NOT NULL DEFAULT 1'); } catch {}
+  try { db.exec('ALTER TABLE turnos ADD COLUMN pdf_url TEXT'); } catch {}
 
   function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
@@ -85,7 +92,7 @@ function openDatabase(filename) {
     });
   });
 
-  const publicFields = 'numero_turno, estado, ventanilla';
+  const publicFields = 'id, numero_turno, estado, ventanilla';
   const detailFields = `${publicFields}, tipo`;
   const getTicket = db.prepare(`SELECT ${detailFields} FROM turnos WHERE seguimiento = ?`);
   const getByKey = db.prepare('SELECT * FROM turnos WHERE clave = ?');
@@ -95,9 +102,13 @@ function openDatabase(filename) {
   const newPatient = db.prepare('INSERT OR IGNORE INTO pacientes (cedula, nombre, telefono) VALUES (?, ?, ?)');
   const getResults = db.prepare('SELECT examen, fecha, enlace FROM resultados WHERE paciente_id = ? ORDER BY fecha DESC, id');
   const resultByLink = db.prepare('SELECT examen, fecha FROM resultados WHERE enlace = ?');
-  const getActive = db.prepare(`SELECT ${publicFields} FROM turnos WHERE fecha = ? AND estado <> 'completado' ORDER BY numero_turno`);
+  const getActive = db.prepare(`
+    SELECT t.id, t.numero_turno, t.estado, t.ventanilla, p.nombre AS paciente
+    FROM turnos t JOIN pacientes p ON p.id = t.paciente_id
+    WHERE t.fecha = ? AND t.estado <> 'completado' ORDER BY t.numero_turno
+  `);
   const getDeskActive = db.prepare(`
-    SELECT t.id, t.numero_turno, t.tipo, t.examenes, t.total, t.estado, t.ventanilla, t.seguimiento,
+    SELECT t.id, t.numero_turno, t.tipo, t.examenes, t.estado, t.ventanilla, t.seguimiento,
            p.nombre AS paciente, p.cedula, p.acepto_datos
     FROM turnos t JOIN pacientes p ON p.id = t.paciente_id
     WHERE t.fecha = ? AND t.estado <> 'completado' ORDER BY t.numero_turno
@@ -109,6 +120,21 @@ function openDatabase(filename) {
   const assign = db.prepare("UPDATE turnos SET estado = 'atendiendo', ventanilla = ? WHERE id = ?");
   const insertTurn = db.prepare('INSERT INTO turnos (paciente_id, numero_turno, fecha, tipo, clave, seguimiento, solicitud, examenes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const insertPayment = db.prepare('INSERT INTO pagos (turno_id, monto, metodo) VALUES (?, ?, ?)');
+  const listPatientsQuery = db.prepare("SELECT id, cedula, nombre, telefono, acepto_datos FROM pacientes WHERE cedula NOT IN ('9000000001', '9000000002', '9000000003') ORDER BY id DESC LIMIT 50");
+  const patientTickets = db.prepare('SELECT id, fecha, numero_turno, tipo, examenes, estado, pdf_url FROM turnos WHERE paciente_id = ? ORDER BY id DESC');
+  const getTicketById = db.prepare(`
+    SELECT t.id, t.numero_turno, t.tipo, t.examenes, t.estado, t.ventanilla, t.seguimiento, t.pdf_url,
+           p.nombre AS paciente, p.cedula, p.acepto_datos
+    FROM turnos t JOIN pacientes p ON p.id = t.paciente_id WHERE t.id = ?
+  `);
+  const cancelTurn = db.prepare("UPDATE turnos SET estado = 'completado' WHERE id = ?");
+  const setPdf = db.prepare('UPDATE turnos SET pdf_url = ? WHERE id = ?');
+  const listMedia = db.prepare('SELECT id, url, tipo, nombre, orden, activa, creado_en FROM tv_media ORDER BY orden, id');
+  const nextMediaOrder = db.prepare('SELECT COALESCE(MAX(orden), 0) + 1 AS next FROM tv_media');
+  const insertMedia = db.prepare('INSERT INTO tv_media (url, tipo, nombre, orden) VALUES (?, ?, ?, ?)');
+  const activateMedia = db.prepare('UPDATE tv_media SET activa = ? WHERE id = ?');
+  const orderMedia = db.prepare('UPDATE tv_media SET orden = ? WHERE id = ?');
+  const removeMedia = db.prepare('DELETE FROM tv_media WHERE id = ?');
   const day = () => dayFormat.format(new Date());
 
   return {
@@ -129,6 +155,40 @@ function openDatabase(filename) {
     },
     active: () => getActive.all(day()),
     deskActive: () => getDeskActive.all(day()),
+    listPatients() {
+      return listPatientsQuery.all().map((patient) => ({
+        ...patient,
+        turnos: patientTickets.all(patient.id).map((ticket) => ({
+          ...ticket,
+          examenes: JSON.parse(ticket.examenes || '[]'),
+        })),
+      }));
+    },
+    setTicketPdf(id, url) {
+      setPdf.run(url, id);
+    },
+    listTvMedia: () => listMedia.all(),
+    addTvMedia(url, tipo, nombre) {
+      const { next } = nextMediaOrder.get();
+      const entry = insertMedia.run(url, tipo, nombre, next);
+      return { id: Number(entry.lastInsertRowid), url, tipo, nombre, orden: next, activa: 1 };
+    },
+    setTvMediaActive(id, activa) {
+      activateMedia.run(activa ? 1 : 0, id);
+    },
+    reorderTvMedia(ids) {
+      transaction(() => ids.forEach((id, index) => orderMedia.run(index + 1, id)));
+    },
+    deleteTvMedia(id) {
+      removeMedia.run(id);
+    },
+    ticket(id) {
+      const row = getTicketById.get(id);
+      return row ? { ...row, examenes: JSON.parse(row.examenes || '[]') } : null;
+    },
+    cancelTicket(id) {
+      cancelTurn.run(id);
+    },
     track: (token) => getTicket.get(token),
     create({ patientId, type, key, examIds, method }) {
       return transaction(() => {

@@ -8,8 +8,8 @@
   <link rel="manifest" href="/manifest-ventanilla.json">
   <meta name="theme-color" content="#163a2e">
   <link rel="stylesheet" href="/styles.css">
-  <script src="/socket.io/socket.io.js" defer></script>
-  <script type="module" src="/live.js?v=2"></script>
+  <script src="/vendor/socket.io.min.js"></script>
+  <script type="module" src="/live.js?v=4"></script>
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw-ventanilla.js').catch(() => {});</script>
 </head>
 <body class="utility-layout" data-view="window">
@@ -21,7 +21,6 @@
       <button class="desk-tab" type="button" role="tab" data-tab="atencion" aria-selected="true">Atención y cola</button>
       <button class="desk-tab" type="button" role="tab" data-tab="clientes" aria-selected="false">Clientes y expediente</button>
       <button class="desk-tab" type="button" role="tab" data-tab="tv" aria-selected="false">TV y videos</button>
-      <a class="desk-tab" href="/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Código QR</a>
       <button class="desk-tab" type="button" role="tab" data-tab="qr" aria-selected="false">Código QR</button>
     </div>
     <div id="tab-atencion" class="desk-grid">
