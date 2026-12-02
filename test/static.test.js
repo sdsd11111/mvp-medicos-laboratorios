@@ -37,11 +37,12 @@ test('el cliente de Socket.IO se sirve localmente y ninguna página apunta al 40
   }
 });
 
-test('tv.html expone audio, repetir y el contenedor de imágenes', () => {
+test('tv.html expone el turno con nombre y los contenedores de medios', () => {
   const source = read('tv.html');
-  for (const id of ['tv-audio-btn', 'tv-repeat', 'tv-image', 'tv-video', 'tv-cover', 'tv-call-name']) {
+  for (const id of ['tv-image', 'tv-video', 'tv-cover', 'tv-call-name']) {
     assert.match(source, new RegExp(`id="${id}"`), `falta #${id}`);
   }
+  assert.doesNotMatch(source, /tv-audio-btn|tv-repeat/, 'los botones manuales ya no deben estar');
 });
 
 test('el bug de la línea duplicada del tab no vuelve a aparecer', () => {

@@ -76,10 +76,11 @@ function tv() {
   const ANNOUNCE_NAME = true;
   const callName = document.getElementById('tv-call-name');
   let offset = 0;
-  let audioEnabled = false;
+  // La TV arranca siempre con el anuncio por voz activo.
+  let audioEnabled = !!synth;
   let audioCtx = null;
   let preferredVoice = null;
-  let disarm = null;
+  let audioArmed = false;
 
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,9 +125,13 @@ function tv() {
     });
   }
 
-  function chime() {
-    if (!audioCtx || audioCtx.state !== 'running') return Promise.resolve();
-    return new Promise((resolve) => {
+  async function chime() {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') {
+      try { await audioCtx.resume(); } catch { /* el gesto aún no ocurre */ }
+    }
+    if (audioCtx.state !== 'running') return;
+    await new Promise((resolve) => {
       try {
         const now = audioCtx.currentTime;
         const playTone = (freq, start, duration, volume) => {
@@ -200,7 +205,6 @@ function tv() {
   }
 
   async function setAudio(enabled) {
-    if (disarm) disarm();
     audioEnabled = enabled;
     updateAudioUi();
     if (enabled) {
@@ -213,7 +217,7 @@ function tv() {
       }
     } else {
       announcer.stop();
-      try { localStorage.removeItem(AUDIO_PREF); } catch { /* modo privado */ }
+      try { localStorage.setItem(AUDIO_PREF, '0'); } catch { /* modo privado */ }
     }
     updateAudioUi();
   }
@@ -221,25 +225,29 @@ function tv() {
   audioBtn?.addEventListener('click', () => setAudio(!audioEnabled));
   repeatBtn?.addEventListener('click', () => { announcer.repeatLast(); });
 
-  // Los navegadores exigen un gesto tras recargar. Si el audio ya estaba activo,
-  // el primer toque en cualquier parte de la TV lo reactiva solo.
-  function armAutoEnable() {
-    const arm = (event) => {
-      if (event.target instanceof Element && event.target.closest('#tv-audio-btn, #tv-repeat')) return;
-      if (disarm) disarm();
-      if (!audioEnabled) setAudio(true);
+  // La voz queda encendida al cargar. El AudioContext del timbre (y en algunos
+  // navegadores la propia voz) exige un gesto: el primero que ocurra en la
+  // pantalla lo habilita, sin obligar a pulsar el botón "Activar audio".
+  function armAudio() {
+    if (audioArmed) return;
+    const resume = () => {
+      audioArmed = true;
+      document.removeEventListener('pointerdown', resume, true);
+      document.removeEventListener('keydown', resume, true);
+      unlockAudio();
     };
-    document.addEventListener('pointerdown', arm, true);
-    document.addEventListener('keydown', arm, true);
-    disarm = () => {
-      document.removeEventListener('pointerdown', arm, true);
-      document.removeEventListener('keydown', arm, true);
-      disarm = null;
-    };
+    document.addEventListener('pointerdown', resume, true);
+    document.addEventListener('keydown', resume, true);
   }
-  try {
-    if (localStorage.getItem(AUDIO_PREF) === '1') armAutoEnable();
-  } catch { /* almacenamiento no disponible */ }
+
+  if (audioEnabled) {
+    try {
+      const warmup = new SpeechSynthesisUtterance(' ');
+      warmup.volume = 0;
+      synth.speak(warmup);
+    } catch { /* el navegador probará la voz en el primer turno */ }
+    armAudio();
+  }
   updateAudioUi();
 
   function renderTv(tickets) {

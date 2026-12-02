@@ -1,9 +1,9 @@
-const CACHE = 'medicos-ventanilla-v6';
+const CACHE = 'medicos-ventanilla-v8';
 // Al cambiar live.js, sube ?v= en tv.html/ventanilla.html/movil.html y esta versión.
 const SHELL = [
   '/ventanilla.html',
   '/styles.css',
-  '/live.js?v=4',
+  '/live.js?v=6',
   '/common.js',
   '/tv-announcer.mjs',
   '/vendor/socket.io.min.js',

@@ -6,18 +6,14 @@
   <title>MÉDICOS · Sala de espera</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/vendor/socket.io.min.js"></script>
-  <script type="module" src="/live.js?v=4"></script>
+  <script type="module" src="/live.js?v=6"></script>
 </head>
 <body class="tv-layout" data-view="tv">
   <main class="tv-grid">
     <div class="tv-program">
       <header class="tv-brand">
         <div class="wordmark"><img class="brand-logo" src="/medicos-logo.svg" alt="MÉDICOS"><small>Medicina de Laboratorio</small></div>
-        <div class="tv-audio">
-          <button id="tv-repeat" class="chip" type="button" hidden>Repetir anuncio</button>
-          <button id="tv-audio-btn" class="chip" type="button" aria-pressed="false">Activar audio</button>
-          <span>Sala de espera</span>
-        </div>
+        <span>Sala de espera</span>
       </header>
       <div class="tv-media">
         <video id="tv-video" aria-label="Video del laboratorio" autoplay muted playsinline preload="auto" hidden></video>
