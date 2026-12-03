@@ -1,6 +1,6 @@
 export const formatTicket = (number) => String(number).padStart(3, '0');
-export const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-export const dateText = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: 'UTC' });
+export const money = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const dateText = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long', timeZone: 'UTC' });
 export const stateLabel = { esperando: 'En espera', atendiendo: 'En atención', completado: 'Completado' };
 
 export async function api(path, payload, signal) {
